@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import {
   Shield, ArrowLeft, Users, Boxes, Key as KeyIcon, Activity,
-  Search, ShieldOff, RefreshCw, Crown,
+  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -18,6 +18,7 @@ type SubRow = { user_id: string; tier: string; status: string; current_period_en
 type AppRow = { id: string; user_id: string; name: string; api_key_id: string; status: string; secret_version: number; created_at: string };
 type LicRow = { id: string; user_id: string; app_id: string; license_key: string; status: string; hwid: string | null; expires_at: string | null; customer_email: string | null; created_at: string };
 type LogRow = { id: string; user_id: string | null; app_id: string | null; license_key: string | null; success: boolean; reason: string | null; ip: string | null; created_at: string };
+type RoleRow = { id: string; user_id: string; role: "super_admin" | "admin"; created_at: string };
 
 export default function Admin() {
   const nav = useNavigate();
@@ -28,7 +29,9 @@ export default function Admin() {
   const [apps, setApps] = useState<AppRow[]>([]);
   const [licenses, setLicenses] = useState<LicRow[]>([]);
   const [logs, setLogs] = useState<LogRow[]>([]);
+  const [roles, setRoles] = useState<RoleRow[]>([]);
   const [q, setQ] = useState("");
+  const [roleQ, setRoleQ] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
@@ -40,22 +43,51 @@ export default function Admin() {
 
   async function loadAll() {
     setRefreshing(true);
-    const [p, s, a, l, lg] = await Promise.all([
+    const [p, s, a, l, lg, r] = await Promise.all([
       supabase.from("profiles").select("user_id, email, display_name, created_at").order("created_at", { ascending: false }),
       supabase.from("subscriptions").select("user_id, tier, status, current_period_end"),
       supabase.from("apps").select("id, user_id, name, api_key_id, status, secret_version, created_at").order("created_at", { ascending: false }),
       supabase.from("licenses").select("id, user_id, app_id, license_key, status, hwid, expires_at, customer_email, created_at").order("created_at", { ascending: false }).limit(500),
       supabase.from("validation_logs").select("id, user_id, app_id, license_key, success, reason, ip, created_at").order("created_at", { ascending: false }).limit(200),
+      supabase.from("user_roles").select("id, user_id, role, created_at"),
     ]);
     setProfiles((p.data ?? []) as ProfileRow[]);
     const subMap: Record<string, SubRow> = {};
-    ((s.data ?? []) as SubRow[]).forEach((r) => { subMap[r.user_id] = r; });
+    ((s.data ?? []) as SubRow[]).forEach((row) => { subMap[row.user_id] = row; });
     setSubs(subMap);
     setApps((a.data ?? []) as AppRow[]);
     setLicenses((l.data ?? []) as LicRow[]);
     setLogs((lg.data ?? []) as LogRow[]);
+    setRoles((r.data ?? []) as RoleRow[]);
     setRefreshing(false);
   }
+
+  async function grantRole(userId: string, role: "super_admin" | "admin") {
+    const { error } = await supabase.from("user_roles").insert({ user_id: userId, role });
+    if (error) {
+      if (error.code === "23505") toast.error("user already has this role");
+      else toast.error(error.message);
+      return;
+    }
+    toast.success(`granted ${role}`);
+    loadAll();
+  }
+
+  async function revokeRole(roleRow: RoleRow) {
+    if (roleRow.user_id === user?.id && roleRow.role === "super_admin") {
+      const others = roles.filter((r) => r.role === "super_admin" && r.id !== roleRow.id).length;
+      if (others === 0) {
+        toast.error("cannot revoke last super_admin");
+        return;
+      }
+      if (!confirm("Revoke YOUR OWN super_admin? You will lose admin access.")) return;
+    } else if (!confirm(`Revoke ${roleRow.role}?`)) return;
+    const { error } = await supabase.from("user_roles").delete().eq("id", roleRow.id);
+    if (error) return toast.error(error.message);
+    toast.success("revoked");
+    loadAll();
+  }
+
 
   async function toggleApp(app: AppRow) {
     const next = app.status === "active" ? "revoked" : "active";
@@ -163,6 +195,9 @@ export default function Admin() {
             </TabsTrigger>
             <TabsTrigger value="logs" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
               <Activity className="h-4 w-4 mr-2" /> logs ({fLogs.length})
+            </TabsTrigger>
+            <TabsTrigger value="roles" className="font-mono data-[state=active]:bg-destructive data-[state=active]:text-destructive-foreground">
+              <UserCog className="h-4 w-4 mr-2" /> roles ({roles.length})
             </TabsTrigger>
           </TabsList>
 
@@ -325,6 +360,138 @@ export default function Admin() {
                 </tbody>
               </table>
               {fLogs.length === 0 && <div className="p-8 text-center font-mono text-muted-foreground text-sm">// no logs</div>}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="roles">
+            <div className="space-y-4">
+              {/* Current staff list */}
+              <div className="border border-destructive/40 bg-card">
+                <div className="border-b border-border p-3 font-mono text-xs text-muted-foreground flex items-center gap-2">
+                  <UserCog className="h-3.5 w-3.5 text-destructive" /> // current_staff ({roles.length})
+                </div>
+                {roles.length === 0 ? (
+                  <div className="p-8 text-center font-mono text-muted-foreground text-sm">// no staff assigned</div>
+                ) : (
+                  <table className="w-full text-sm font-mono">
+                    <thead className="bg-muted/30 border-b border-border text-xs text-muted-foreground">
+                      <tr>
+                        <th className="text-left p-3">user</th>
+                        <th className="text-left p-3">role</th>
+                        <th className="text-left p-3">granted</th>
+                        <th className="text-right p-3">action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {roles.map((r) => {
+                        const p = profiles.find((pp) => pp.user_id === r.user_id);
+                        const isMe = r.user_id === user?.id;
+                        return (
+                          <tr key={r.id} className="border-b border-border/60 hover:bg-muted/20">
+                            <td className="p-3">
+                              <div>{p?.email ?? r.user_id.slice(0, 8)}</div>
+                              <div className="text-[10px] text-muted-foreground">{r.user_id.slice(0, 12)}{isMe && " · YOU"}</div>
+                            </td>
+                            <td className="p-3">
+                              {r.role === "super_admin" ? (
+                                <Badge className="font-mono bg-destructive/20 text-destructive border border-destructive/40 hover:bg-destructive/20">
+                                  <Crown className="h-3 w-3 mr-1" /> super_admin
+                                </Badge>
+                              ) : (
+                                <Badge className="font-mono bg-secondary/20 text-secondary border border-secondary/40 hover:bg-secondary/20">
+                                  <Shield className="h-3 w-3 mr-1" /> admin
+                                </Badge>
+                              )}
+                            </td>
+                            <td className="p-3 text-xs text-muted-foreground">{new Date(r.created_at).toLocaleDateString()}</td>
+                            <td className="p-3 text-right">
+                              <Button onClick={() => revokeRole(r)} variant="ghost" size="sm" title="revoke role">
+                                <X className="h-4 w-4 text-destructive" />
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              {/* Grant role section */}
+              <div className="border border-border bg-card">
+                <div className="border-b border-border p-3 font-mono text-xs text-muted-foreground flex items-center gap-2">
+                  <Plus className="h-3.5 w-3.5 text-primary" /> // grant_role
+                </div>
+                <div className="p-3 border-b border-border">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      value={roleQ} onChange={(e) => setRoleQ(e.target.value)}
+                      placeholder="search user by email..."
+                      className="font-mono pl-10"
+                    />
+                  </div>
+                </div>
+                <div className="max-h-96 overflow-y-auto">
+                  {(() => {
+                    const ql = roleQ.trim().toLowerCase();
+                    const candidates = profiles
+                      .filter((p) => !ql || p.email?.toLowerCase().includes(ql) || p.user_id.includes(ql))
+                      .slice(0, 50);
+                    if (candidates.length === 0) {
+                      return <div className="p-8 text-center font-mono text-muted-foreground text-sm">// no users match</div>;
+                    }
+                    return (
+                      <table className="w-full text-sm font-mono">
+                        <tbody>
+                          {candidates.map((p) => {
+                            const userRoles = roles.filter((r) => r.user_id === p.user_id).map((r) => r.role);
+                            const hasSuper = userRoles.includes("super_admin");
+                            const hasAdmin = userRoles.includes("admin");
+                            return (
+                              <tr key={p.user_id} className="border-b border-border/60 hover:bg-muted/20">
+                                <td className="p-3">
+                                  <div>{p.email}</div>
+                                  <div className="text-[10px] text-muted-foreground">{p.user_id.slice(0, 12)}</div>
+                                </td>
+                                <td className="p-3 text-right">
+                                  <div className="inline-flex gap-2">
+                                    <Button
+                                      onClick={() => grantRole(p.user_id, "admin")}
+                                      disabled={hasAdmin}
+                                      size="sm" variant="outline"
+                                      className="font-mono border-secondary/60 text-secondary hover:bg-secondary/10"
+                                    >
+                                      <Shield className="h-3.5 w-3.5 mr-1.5" />
+                                      {hasAdmin ? "is_admin" : "+ admin"}
+                                    </Button>
+                                    <Button
+                                      onClick={() => grantRole(p.user_id, "super_admin")}
+                                      disabled={hasSuper}
+                                      size="sm" variant="outline"
+                                      className="font-mono border-destructive/60 text-destructive hover:bg-destructive/10"
+                                    >
+                                      <Crown className="h-3.5 w-3.5 mr-1.5" />
+                                      {hasSuper ? "is_super" : "+ super_admin"}
+                                    </Button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              <div className="border border-secondary/40 bg-secondary/5 p-4 font-mono text-xs text-muted-foreground space-y-1">
+                <div className="text-secondary"><Shield className="inline h-3.5 w-3.5 mr-1" /> role_reference:</div>
+                <div>· <span className="text-destructive">super_admin</span> — full read + revoke + manage roles</div>
+                <div>· <span className="text-secondary">admin</span> — read-only access to all accounts (cannot revoke or grant)</div>
+                <div className="text-muted-foreground/60 pt-1">// last super_admin cannot be revoked (safety lock)</div>
+              </div>
             </div>
           </TabsContent>
         </Tabs>
