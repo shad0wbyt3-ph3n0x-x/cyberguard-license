@@ -283,6 +283,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      has_staff_role: { Args: { _user_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
