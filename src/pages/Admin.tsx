@@ -89,6 +89,16 @@ export default function Admin() {
   }
 
 
+  async function changeTier(userId: string, tier: "free" | "pro" | "business") {
+    const { error } = await supabase
+      .from("subscriptions")
+      .update({ tier, status: "active", updated_at: new Date().toISOString() })
+      .eq("user_id", userId);
+    if (error) return toast.error(error.message);
+    toast.success(`tier_set: ${tier}`);
+    loadAll();
+  }
+
   async function toggleApp(app: AppRow) {
     const next = app.status === "active" ? "revoked" : "active";
     const { error } = await supabase.from("apps").update({ status: next }).eq("id", app.id);
