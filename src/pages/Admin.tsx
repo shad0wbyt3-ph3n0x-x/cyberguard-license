@@ -237,9 +237,15 @@ export default function Admin() {
                           <div className="text-[10px] text-muted-foreground">{p.user_id.slice(0, 8)}</div>
                         </td>
                         <td className="p-3">
-                          <Badge variant="outline" className={`font-mono ${tier === "free" ? "border-muted-foreground/40" : tier === "pro" ? "border-primary/60 text-primary" : "border-secondary/60 text-secondary"}`}>
-                            {tier}
-                          </Badge>
+                          <select
+                            value={tier}
+                            onChange={(e) => changeTier(p.user_id, e.target.value as "free" | "pro" | "business")}
+                            className={`font-mono text-xs bg-background border px-2 py-1 cursor-pointer ${tier === "free" ? "border-muted-foreground/40" : tier === "pro" ? "border-primary/60 text-primary" : "border-secondary/60 text-secondary"}`}
+                          >
+                            <option value="free">free</option>
+                            <option value="pro">pro</option>
+                            <option value="business">business</option>
+                          </select>
                         </td>
                         <td className="p-3 text-xs text-muted-foreground">{sub?.status ?? "active"}</td>
                         <td className="p-3 text-xs">{userApps}</td>
