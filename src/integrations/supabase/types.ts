@@ -14,11 +14,53 @@ export type Database = {
   }
   public: {
     Tables: {
+      apps: {
+        Row: {
+          api_key_id: string
+          created_at: string
+          description: string | null
+          hmac_secret_enc: string
+          id: string
+          name: string
+          secret_set_at: string
+          secret_version: number
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          api_key_id: string
+          created_at?: string
+          description?: string | null
+          hmac_secret_enc: string
+          id?: string
+          name: string
+          secret_set_at?: string
+          secret_version?: number
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          api_key_id?: string
+          created_at?: string
+          description?: string | null
+          hmac_secret_enc?: string
+          id?: string
+          name?: string
+          secret_set_at?: string
+          secret_version?: number
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       licenses: {
         Row: {
           activated_at: string | null
+          app_id: string
           created_at: string
-          created_by: string | null
           customer_email: string | null
           expires_at: string | null
           hwid: string | null
@@ -26,14 +68,14 @@ export type Database = {
           last_validated_at: string | null
           license_key: string
           notes: string | null
-          product: string
           status: string
           updated_at: string
+          user_id: string
         }
         Insert: {
           activated_at?: string | null
+          app_id: string
           created_at?: string
-          created_by?: string | null
           customer_email?: string | null
           expires_at?: string | null
           hwid?: string | null
@@ -41,14 +83,14 @@ export type Database = {
           last_validated_at?: string | null
           license_key: string
           notes?: string | null
-          product?: string
           status?: string
           updated_at?: string
+          user_id: string
         }
         Update: {
           activated_at?: string | null
+          app_id?: string
           created_at?: string
-          created_by?: string | null
           customer_email?: string | null
           expires_at?: string | null
           hwid?: string | null
@@ -56,14 +98,23 @@ export type Database = {
           last_validated_at?: string | null
           license_key?: string
           notes?: string | null
-          product?: string
           status?: string
           updated_at?: string
+          user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "licenses_app_id_fkey"
+            columns: ["app_id"]
+            isOneToOne: false
+            referencedRelation: "apps"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       nonces: {
         Row: {
+          app_id: string
           expires_at: string
           id: string
           license_key: string
@@ -71,6 +122,7 @@ export type Database = {
           used_at: string
         }
         Insert: {
+          app_id: string
           expires_at?: string
           id?: string
           license_key: string
@@ -78,13 +130,22 @@ export type Database = {
           used_at?: string
         }
         Update: {
+          app_id?: string
           expires_at?: string
           id?: string
           license_key?: string
           nonce?: string
           used_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "nonces_app_id_fkey"
+            columns: ["app_id"]
+            isOneToOne: false
+            referencedRelation: "apps"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {
@@ -113,29 +174,48 @@ export type Database = {
         }
         Relationships: []
       }
-      user_roles: {
+      subscriptions: {
         Row: {
+          cancel_at_period_end: boolean
           created_at: string
+          current_period_end: string | null
           id: string
-          role: Database["public"]["Enums"]["app_role"]
+          status: Database["public"]["Enums"]["subscription_status"]
+          stripe_customer_id: string | null
+          stripe_subscription_id: string | null
+          tier: Database["public"]["Enums"]["subscription_tier"]
+          updated_at: string
           user_id: string
         }
         Insert: {
+          cancel_at_period_end?: boolean
           created_at?: string
+          current_period_end?: string | null
           id?: string
-          role: Database["public"]["Enums"]["app_role"]
+          status?: Database["public"]["Enums"]["subscription_status"]
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          tier?: Database["public"]["Enums"]["subscription_tier"]
+          updated_at?: string
           user_id: string
         }
         Update: {
+          cancel_at_period_end?: boolean
           created_at?: string
+          current_period_end?: string | null
           id?: string
-          role?: Database["public"]["Enums"]["app_role"]
+          status?: Database["public"]["Enums"]["subscription_status"]
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          tier?: Database["public"]["Enums"]["subscription_tier"]
+          updated_at?: string
           user_id?: string
         }
         Relationships: []
       }
       validation_logs: {
         Row: {
+          app_id: string | null
           created_at: string
           hwid: string | null
           id: string
@@ -143,8 +223,10 @@ export type Database = {
           license_key: string | null
           reason: string | null
           success: boolean
+          user_id: string | null
         }
         Insert: {
+          app_id?: string | null
           created_at?: string
           hwid?: string | null
           id?: string
@@ -152,8 +234,10 @@ export type Database = {
           license_key?: string | null
           reason?: string | null
           success: boolean
+          user_id?: string | null
         }
         Update: {
+          app_id?: string | null
           created_at?: string
           hwid?: string | null
           id?: string
@@ -161,24 +245,28 @@ export type Database = {
           license_key?: string | null
           reason?: string | null
           success?: boolean
+          user_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "validation_logs_app_id_fkey"
+            columns: ["app_id"]
+            isOneToOne: false
+            referencedRelation: "apps"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      has_role: {
-        Args: {
-          _role: Database["public"]["Enums"]["app_role"]
-          _user_id: string
-        }
-        Returns: boolean
-      }
+      [_ in never]: never
     }
     Enums: {
-      app_role: "admin" | "user"
+      subscription_status: "active" | "past_due" | "canceled" | "incomplete"
+      subscription_tier: "free" | "pro" | "business"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -306,7 +394,8 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "user"],
+      subscription_status: ["active", "past_due", "canceled", "incomplete"],
+      subscription_tier: ["free", "pro", "business"],
     },
   },
 } as const
