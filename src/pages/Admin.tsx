@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import {
   Shield, ArrowLeft, Users, Boxes, Key as KeyIcon, Activity,
-  Search, ShieldOff, RefreshCw, Crown,
+  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -18,6 +18,7 @@ type SubRow = { user_id: string; tier: string; status: string; current_period_en
 type AppRow = { id: string; user_id: string; name: string; api_key_id: string; status: string; secret_version: number; created_at: string };
 type LicRow = { id: string; user_id: string; app_id: string; license_key: string; status: string; hwid: string | null; expires_at: string | null; customer_email: string | null; created_at: string };
 type LogRow = { id: string; user_id: string | null; app_id: string | null; license_key: string | null; success: boolean; reason: string | null; ip: string | null; created_at: string };
+type RoleRow = { id: string; user_id: string; role: "super_admin" | "admin"; created_at: string };
 
 export default function Admin() {
   const nav = useNavigate();
