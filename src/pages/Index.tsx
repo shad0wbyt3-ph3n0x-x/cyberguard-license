@@ -40,18 +40,20 @@ static std::string random_nonce() {
 }
 
 // hwid: e.g. hash of MAC + CPU ID + motherboard serial
-bool validate_license(const std::string& key,
+bool validate_license(const std::string& api_key_id,   // public, identifies your app
+                      const std::string& key,
                       const std::string& hwid,
-                      const std::string& shared_secret,
+                      const std::string& shared_secret, // your per-app HMAC secret
                       const std::string& endpoint) {
     auto ts = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
     std::string nonce = random_nonce();
-    std::string payload = key + "|" + hwid + "|" + nonce + "|" + std::to_string(ts);
+    std::string payload = api_key_id + "|" + key + "|" + hwid + "|" + nonce + "|" + std::to_string(ts);
     std::string sig = hmac_sha256_hex(shared_secret, payload);
 
     std::ostringstream body;
-    body << "{\\"license_key\\":\\"" << key
+    body << "{\\"api_key_id\\":\\"" << api_key_id
+         << "\\",\\"license_key\\":\\"" << key
          << "\\",\\"hwid\\":\\"" << hwid
          << "\\",\\"nonce\\":\\"" << nonce
          << "\\",\\"timestamp\\":" << ts
