@@ -4,7 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Check, X, Crown, ArrowLeft, Zap } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
-const tiers = [
+type Tier = {
+  id: string; name: string; price: string; period: string;
+  popular?: boolean;
+  features: readonly (readonly [string, boolean])[];
+  cta: string; accent: string;
+};
+const tiers: readonly Tier[] = [
   {
     id: "free",
     name: "FREE",
