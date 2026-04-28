@@ -362,6 +362,138 @@ export default function Admin() {
               {fLogs.length === 0 && <div className="p-8 text-center font-mono text-muted-foreground text-sm">// no logs</div>}
             </div>
           </TabsContent>
+
+          <TabsContent value="roles">
+            <div className="space-y-4">
+              {/* Current staff list */}
+              <div className="border border-destructive/40 bg-card">
+                <div className="border-b border-border p-3 font-mono text-xs text-muted-foreground flex items-center gap-2">
+                  <UserCog className="h-3.5 w-3.5 text-destructive" /> // current_staff ({roles.length})
+                </div>
+                {roles.length === 0 ? (
+                  <div className="p-8 text-center font-mono text-muted-foreground text-sm">// no staff assigned</div>
+                ) : (
+                  <table className="w-full text-sm font-mono">
+                    <thead className="bg-muted/30 border-b border-border text-xs text-muted-foreground">
+                      <tr>
+                        <th className="text-left p-3">user</th>
+                        <th className="text-left p-3">role</th>
+                        <th className="text-left p-3">granted</th>
+                        <th className="text-right p-3">action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {roles.map((r) => {
+                        const p = profiles.find((pp) => pp.user_id === r.user_id);
+                        const isMe = r.user_id === user?.id;
+                        return (
+                          <tr key={r.id} className="border-b border-border/60 hover:bg-muted/20">
+                            <td className="p-3">
+                              <div>{p?.email ?? r.user_id.slice(0, 8)}</div>
+                              <div className="text-[10px] text-muted-foreground">{r.user_id.slice(0, 12)}{isMe && " · YOU"}</div>
+                            </td>
+                            <td className="p-3">
+                              {r.role === "super_admin" ? (
+                                <Badge className="font-mono bg-destructive/20 text-destructive border border-destructive/40 hover:bg-destructive/20">
+                                  <Crown className="h-3 w-3 mr-1" /> super_admin
+                                </Badge>
+                              ) : (
+                                <Badge className="font-mono bg-secondary/20 text-secondary border border-secondary/40 hover:bg-secondary/20">
+                                  <Shield className="h-3 w-3 mr-1" /> admin
+                                </Badge>
+                              )}
+                            </td>
+                            <td className="p-3 text-xs text-muted-foreground">{new Date(r.created_at).toLocaleDateString()}</td>
+                            <td className="p-3 text-right">
+                              <Button onClick={() => revokeRole(r)} variant="ghost" size="sm" title="revoke role">
+                                <X className="h-4 w-4 text-destructive" />
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              {/* Grant role section */}
+              <div className="border border-border bg-card">
+                <div className="border-b border-border p-3 font-mono text-xs text-muted-foreground flex items-center gap-2">
+                  <Plus className="h-3.5 w-3.5 text-primary" /> // grant_role
+                </div>
+                <div className="p-3 border-b border-border">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      value={roleQ} onChange={(e) => setRoleQ(e.target.value)}
+                      placeholder="search user by email..."
+                      className="font-mono pl-10"
+                    />
+                  </div>
+                </div>
+                <div className="max-h-96 overflow-y-auto">
+                  {(() => {
+                    const ql = roleQ.trim().toLowerCase();
+                    const candidates = profiles
+                      .filter((p) => !ql || p.email?.toLowerCase().includes(ql) || p.user_id.includes(ql))
+                      .slice(0, 50);
+                    if (candidates.length === 0) {
+                      return <div className="p-8 text-center font-mono text-muted-foreground text-sm">// no users match</div>;
+                    }
+                    return (
+                      <table className="w-full text-sm font-mono">
+                        <tbody>
+                          {candidates.map((p) => {
+                            const userRoles = roles.filter((r) => r.user_id === p.user_id).map((r) => r.role);
+                            const hasSuper = userRoles.includes("super_admin");
+                            const hasAdmin = userRoles.includes("admin");
+                            return (
+                              <tr key={p.user_id} className="border-b border-border/60 hover:bg-muted/20">
+                                <td className="p-3">
+                                  <div>{p.email}</div>
+                                  <div className="text-[10px] text-muted-foreground">{p.user_id.slice(0, 12)}</div>
+                                </td>
+                                <td className="p-3 text-right">
+                                  <div className="inline-flex gap-2">
+                                    <Button
+                                      onClick={() => grantRole(p.user_id, "admin")}
+                                      disabled={hasAdmin}
+                                      size="sm" variant="outline"
+                                      className="font-mono border-secondary/60 text-secondary hover:bg-secondary/10"
+                                    >
+                                      <Shield className="h-3.5 w-3.5 mr-1.5" />
+                                      {hasAdmin ? "is_admin" : "+ admin"}
+                                    </Button>
+                                    <Button
+                                      onClick={() => grantRole(p.user_id, "super_admin")}
+                                      disabled={hasSuper}
+                                      size="sm" variant="outline"
+                                      className="font-mono border-destructive/60 text-destructive hover:bg-destructive/10"
+                                    >
+                                      <Crown className="h-3.5 w-3.5 mr-1.5" />
+                                      {hasSuper ? "is_super" : "+ super_admin"}
+                                    </Button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              <div className="border border-secondary/40 bg-secondary/5 p-4 font-mono text-xs text-muted-foreground space-y-1">
+                <div className="text-secondary"><Shield className="inline h-3.5 w-3.5 mr-1" /> role_reference:</div>
+                <div>· <span className="text-destructive">super_admin</span> — full read + revoke + manage roles</div>
+                <div>· <span className="text-secondary">admin</span> — read-only access to all accounts (cannot revoke or grant)</div>
+                <div className="text-muted-foreground/60 pt-1">// last super_admin cannot be revoked (safety lock)</div>
+              </div>
+            </div>
+          </TabsContent>
         </Tabs>
 
         <div className="border border-secondary/40 bg-secondary/5 p-4 font-mono text-xs text-muted-foreground">
