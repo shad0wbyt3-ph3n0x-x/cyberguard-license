@@ -29,7 +29,9 @@ export default function Admin() {
   const [apps, setApps] = useState<AppRow[]>([]);
   const [licenses, setLicenses] = useState<LicRow[]>([]);
   const [logs, setLogs] = useState<LogRow[]>([]);
+  const [roles, setRoles] = useState<RoleRow[]>([]);
   const [q, setQ] = useState("");
+  const [roleQ, setRoleQ] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
@@ -41,22 +43,51 @@ export default function Admin() {
 
   async function loadAll() {
     setRefreshing(true);
-    const [p, s, a, l, lg] = await Promise.all([
+    const [p, s, a, l, lg, r] = await Promise.all([
       supabase.from("profiles").select("user_id, email, display_name, created_at").order("created_at", { ascending: false }),
       supabase.from("subscriptions").select("user_id, tier, status, current_period_end"),
       supabase.from("apps").select("id, user_id, name, api_key_id, status, secret_version, created_at").order("created_at", { ascending: false }),
       supabase.from("licenses").select("id, user_id, app_id, license_key, status, hwid, expires_at, customer_email, created_at").order("created_at", { ascending: false }).limit(500),
       supabase.from("validation_logs").select("id, user_id, app_id, license_key, success, reason, ip, created_at").order("created_at", { ascending: false }).limit(200),
+      supabase.from("user_roles").select("id, user_id, role, created_at"),
     ]);
     setProfiles((p.data ?? []) as ProfileRow[]);
     const subMap: Record<string, SubRow> = {};
-    ((s.data ?? []) as SubRow[]).forEach((r) => { subMap[r.user_id] = r; });
+    ((s.data ?? []) as SubRow[]).forEach((row) => { subMap[row.user_id] = row; });
     setSubs(subMap);
     setApps((a.data ?? []) as AppRow[]);
     setLicenses((l.data ?? []) as LicRow[]);
     setLogs((lg.data ?? []) as LogRow[]);
+    setRoles((r.data ?? []) as RoleRow[]);
     setRefreshing(false);
   }
+
+  async function grantRole(userId: string, role: "super_admin" | "admin") {
+    const { error } = await supabase.from("user_roles").insert({ user_id: userId, role });
+    if (error) {
+      if (error.code === "23505") toast.error("user already has this role");
+      else toast.error(error.message);
+      return;
+    }
+    toast.success(`granted ${role}`);
+    loadAll();
+  }
+
+  async function revokeRole(roleRow: RoleRow) {
+    if (roleRow.user_id === user?.id && roleRow.role === "super_admin") {
+      const others = roles.filter((r) => r.role === "super_admin" && r.id !== roleRow.id).length;
+      if (others === 0) {
+        toast.error("cannot revoke last super_admin");
+        return;
+      }
+      if (!confirm("Revoke YOUR OWN super_admin? You will lose admin access.")) return;
+    } else if (!confirm(`Revoke ${roleRow.role}?`)) return;
+    const { error } = await supabase.from("user_roles").delete().eq("id", roleRow.id);
+    if (error) return toast.error(error.message);
+    toast.success("revoked");
+    loadAll();
+  }
+
 
   async function toggleApp(app: AppRow) {
     const next = app.status === "active" ? "revoked" : "active";
