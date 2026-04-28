@@ -65,7 +65,7 @@ function genKey() {
 
 export default function Dashboard() {
   const nav = useNavigate();
-  const { user, subscription, loading } = useAuth();
+  const { user, subscription, isSuperAdmin, loading } = useAuth();
   const [apps, setApps] = useState<App[]>([]);
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [licenses, setLicenses] = useState<License[]>([]);
@@ -243,6 +243,13 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {isSuperAdmin && (
+              <Link to="/admin">
+                <Badge variant="outline" className="font-mono border-destructive/60 text-destructive cursor-pointer hover:bg-destructive/10">
+                  <Crown className="h-3 w-3 mr-1" /> SUPER_ADMIN
+                </Badge>
+              </Link>
+            )}
             <Link to="/pricing">
               <Badge variant="outline" className="font-mono border-secondary/60 text-secondary cursor-pointer hover:bg-secondary/10">
                 <Crown className="h-3 w-3 mr-1" /> {limits.label}

@@ -1,0 +1,339 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "sonner";
+import {
+  Shield, ArrowLeft, Users, Boxes, Key as KeyIcon, Activity,
+  Search, ShieldOff, RefreshCw, Crown,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+
+type ProfileRow = { user_id: string; email: string | null; display_name: string | null; created_at: string };
+type SubRow = { user_id: string; tier: string; status: string; current_period_end: string | null };
+type AppRow = { id: string; user_id: string; name: string; api_key_id: string; status: string; secret_version: number; created_at: string };
+type LicRow = { id: string; user_id: string; app_id: string; license_key: string; status: string; hwid: string | null; expires_at: string | null; customer_email: string | null; created_at: string };
+type LogRow = { id: string; user_id: string | null; app_id: string | null; license_key: string | null; success: boolean; reason: string | null; ip: string | null; created_at: string };
+
+export default function Admin() {
+  const nav = useNavigate();
+  const { user, isSuperAdmin, loading } = useAuth();
+
+  const [profiles, setProfiles] = useState<ProfileRow[]>([]);
+  const [subs, setSubs] = useState<Record<string, SubRow>>({});
+  const [apps, setApps] = useState<AppRow[]>([]);
+  const [licenses, setLicenses] = useState<LicRow[]>([]);
+  const [logs, setLogs] = useState<LogRow[]>([]);
+  const [q, setQ] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!user) { nav("/auth"); return; }
+    if (!isSuperAdmin) { nav("/dashboard"); return; }
+    loadAll();
+  }, [user, isSuperAdmin, loading, nav]);
+
+  async function loadAll() {
+    setRefreshing(true);
+    const [p, s, a, l, lg] = await Promise.all([
+      supabase.from("profiles").select("user_id, email, display_name, created_at").order("created_at", { ascending: false }),
+      supabase.from("subscriptions").select("user_id, tier, status, current_period_end"),
+      supabase.from("apps").select("id, user_id, name, api_key_id, status, secret_version, created_at").order("created_at", { ascending: false }),
+      supabase.from("licenses").select("id, user_id, app_id, license_key, status, hwid, expires_at, customer_email, created_at").order("created_at", { ascending: false }).limit(500),
+      supabase.from("validation_logs").select("id, user_id, app_id, license_key, success, reason, ip, created_at").order("created_at", { ascending: false }).limit(200),
+    ]);
+    setProfiles((p.data ?? []) as ProfileRow[]);
+    const subMap: Record<string, SubRow> = {};
+    ((s.data ?? []) as SubRow[]).forEach((r) => { subMap[r.user_id] = r; });
+    setSubs(subMap);
+    setApps((a.data ?? []) as AppRow[]);
+    setLicenses((l.data ?? []) as LicRow[]);
+    setLogs((lg.data ?? []) as LogRow[]);
+    setRefreshing(false);
+  }
+
+  async function toggleApp(app: AppRow) {
+    const next = app.status === "active" ? "revoked" : "active";
+    const { error } = await supabase.from("apps").update({ status: next }).eq("id", app.id);
+    if (error) return toast.error(error.message);
+    toast.success(next === "revoked" ? "app_revoked" : "app_reactivated");
+    loadAll();
+  }
+  async function toggleLicense(l: LicRow) {
+    const next = l.status === "active" ? "revoked" : "active";
+    const { error } = await supabase.from("licenses").update({ status: next }).eq("id", l.id);
+    if (error) return toast.error(error.message);
+    toast.success(next === "revoked" ? "license_revoked" : "license_reactivated");
+    loadAll();
+  }
+
+  if (loading || !isSuperAdmin) {
+    return <div className="min-h-screen flex items-center justify-center font-mono text-muted-foreground">verifying_clearance...</div>;
+  }
+
+  const ql = q.trim().toLowerCase();
+  const fProfiles = profiles.filter((p) => !ql || p.email?.toLowerCase().includes(ql) || p.user_id.includes(ql));
+  const fApps = apps.filter((a) => !ql || a.name.toLowerCase().includes(ql) || a.api_key_id.toLowerCase().includes(ql) || a.user_id.includes(ql));
+  const fLicenses = licenses.filter((l) => !ql || l.license_key.toLowerCase().includes(ql) || l.customer_email?.toLowerCase().includes(ql) || l.user_id.includes(ql));
+  const fLogs = logs.filter((g) => !ql || g.license_key?.toLowerCase().includes(ql) || g.ip?.includes(ql) || g.reason?.includes(ql));
+
+  const totals = {
+    users: profiles.length,
+    apps: apps.length,
+    licenses: licenses.length,
+    paid: Object.values(subs).filter((s) => s.tier !== "free").length,
+  };
+
+  function emailFor(uid: string | null) {
+    if (!uid) return "—";
+    return profiles.find((p) => p.user_id === uid)?.email ?? uid.slice(0, 8);
+  }
+
+  return (
+    <div className="min-h-screen scanline">
+      <header className="border-b border-destructive/40 backdrop-blur-sm bg-background/70 sticky top-0 z-40">
+        <div className="container flex h-16 items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Crown className="h-6 w-6 text-destructive" />
+            <div>
+              <div className="font-mono font-bold text-destructive">SUPER_ADMIN</div>
+              <div className="text-xs font-mono text-muted-foreground">// platform overview</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button onClick={loadAll} variant="ghost" size="sm" className="font-mono" disabled={refreshing}>
+              <RefreshCw className={`h-4 w-4 mr-1 ${refreshing ? "animate-spin" : ""}`} /> refresh
+            </Button>
+            <Link to="/dashboard">
+              <Button variant="ghost" size="sm" className="font-mono">
+                <ArrowLeft className="h-4 w-4 mr-1" /> back_to_panel
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="container py-8 space-y-6">
+        {/* Stats */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {[
+            { label: "users", value: totals.users, icon: Users, color: "primary" },
+            { label: "paid_subs", value: totals.paid, icon: Crown, color: "secondary" },
+            { label: "apps", value: totals.apps, icon: Boxes, color: "primary" },
+            { label: "licenses", value: totals.licenses, icon: KeyIcon, color: "secondary" },
+          ].map((s) => {
+            const Icon = s.icon;
+            return (
+              <div key={s.label} className="border border-border bg-card p-4">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs text-muted-foreground">// {s.label}</span>
+                  <Icon className={`h-4 w-4 text-${s.color}`} />
+                </div>
+                <div className="font-mono text-3xl font-bold text-glow mt-2">{s.value}</div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Search */}
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            value={q} onChange={(e) => setQ(e.target.value)}
+            placeholder="search email / api_key_id / license / ip / user_id..."
+            className="font-mono pl-10"
+          />
+        </div>
+
+        <Tabs defaultValue="users">
+          <TabsList className="bg-card border border-border">
+            <TabsTrigger value="users" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <Users className="h-4 w-4 mr-2" /> users ({fProfiles.length})
+            </TabsTrigger>
+            <TabsTrigger value="apps" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <Boxes className="h-4 w-4 mr-2" /> apps ({fApps.length})
+            </TabsTrigger>
+            <TabsTrigger value="licenses" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <KeyIcon className="h-4 w-4 mr-2" /> licenses ({fLicenses.length})
+            </TabsTrigger>
+            <TabsTrigger value="logs" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <Activity className="h-4 w-4 mr-2" /> logs ({fLogs.length})
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="users">
+            <div className="border border-border bg-card overflow-x-auto">
+              <table className="w-full text-sm font-mono">
+                <thead className="bg-muted/30 border-b border-border text-xs text-muted-foreground">
+                  <tr>
+                    <th className="text-left p-3">email</th>
+                    <th className="text-left p-3">tier</th>
+                    <th className="text-left p-3">status</th>
+                    <th className="text-left p-3">apps</th>
+                    <th className="text-left p-3">licenses</th>
+                    <th className="text-left p-3">joined</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fProfiles.map((p) => {
+                    const sub = subs[p.user_id];
+                    const userApps = apps.filter((a) => a.user_id === p.user_id).length;
+                    const userLics = licenses.filter((l) => l.user_id === p.user_id).length;
+                    const tier = sub?.tier ?? "free";
+                    return (
+                      <tr key={p.user_id} className="border-b border-border/60 hover:bg-muted/20">
+                        <td className="p-3">
+                          <div>{p.email}</div>
+                          <div className="text-[10px] text-muted-foreground">{p.user_id.slice(0, 8)}</div>
+                        </td>
+                        <td className="p-3">
+                          <Badge variant="outline" className={`font-mono ${tier === "free" ? "border-muted-foreground/40" : tier === "pro" ? "border-primary/60 text-primary" : "border-secondary/60 text-secondary"}`}>
+                            {tier}
+                          </Badge>
+                        </td>
+                        <td className="p-3 text-xs text-muted-foreground">{sub?.status ?? "active"}</td>
+                        <td className="p-3 text-xs">{userApps}</td>
+                        <td className="p-3 text-xs">{userLics}</td>
+                        <td className="p-3 text-xs text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {fProfiles.length === 0 && <div className="p-8 text-center font-mono text-muted-foreground text-sm">// no users</div>}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="apps">
+            <div className="border border-border bg-card overflow-x-auto">
+              <table className="w-full text-sm font-mono">
+                <thead className="bg-muted/30 border-b border-border text-xs text-muted-foreground">
+                  <tr>
+                    <th className="text-left p-3">app</th>
+                    <th className="text-left p-3">owner</th>
+                    <th className="text-left p-3">api_key_id</th>
+                    <th className="text-left p-3">v</th>
+                    <th className="text-left p-3">status</th>
+                    <th className="text-right p-3">action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fApps.map((a) => (
+                    <tr key={a.id} className="border-b border-border/60 hover:bg-muted/20">
+                      <td className="p-3">{a.name}</td>
+                      <td className="p-3 text-xs text-muted-foreground">{emailFor(a.user_id)}</td>
+                      <td className="p-3 text-xs text-secondary">{a.api_key_id}</td>
+                      <td className="p-3 text-xs">v{a.secret_version}</td>
+                      <td className="p-3">
+                        {a.status === "revoked"
+                          ? <Badge variant="destructive" className="font-mono">revoked</Badge>
+                          : <Badge className="font-mono bg-primary/20 text-primary border border-primary/40 hover:bg-primary/20">active</Badge>}
+                      </td>
+                      <td className="p-3 text-right">
+                        <Button onClick={() => toggleApp(a)} variant="ghost" size="sm" title={a.status === "active" ? "revoke" : "reactivate"}>
+                          {a.status === "active"
+                            ? <ShieldOff className="h-4 w-4 text-destructive" />
+                            : <RefreshCw className="h-4 w-4 text-primary" />}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {fApps.length === 0 && <div className="p-8 text-center font-mono text-muted-foreground text-sm">// no apps</div>}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="licenses">
+            <div className="border border-border bg-card overflow-x-auto">
+              <table className="w-full text-sm font-mono">
+                <thead className="bg-muted/30 border-b border-border text-xs text-muted-foreground">
+                  <tr>
+                    <th className="text-left p-3">key</th>
+                    <th className="text-left p-3">owner</th>
+                    <th className="text-left p-3">customer</th>
+                    <th className="text-left p-3">status</th>
+                    <th className="text-left p-3">hwid</th>
+                    <th className="text-left p-3">expires</th>
+                    <th className="text-right p-3">action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fLicenses.map((l) => {
+                    const expired = l.expires_at && new Date(l.expires_at) < new Date();
+                    return (
+                      <tr key={l.id} className="border-b border-border/60 hover:bg-muted/20">
+                        <td className="p-3 text-xs text-primary">{l.license_key.slice(0, 24)}...</td>
+                        <td className="p-3 text-xs text-muted-foreground">{emailFor(l.user_id)}</td>
+                        <td className="p-3 text-xs text-muted-foreground">{l.customer_email ?? "—"}</td>
+                        <td className="p-3">
+                          {l.status === "revoked"
+                            ? <Badge variant="destructive" className="font-mono">revoked</Badge>
+                            : expired
+                              ? <Badge variant="destructive" className="font-mono">expired</Badge>
+                              : <Badge className="font-mono bg-primary/20 text-primary border border-primary/40 hover:bg-primary/20">active</Badge>}
+                        </td>
+                        <td className="p-3 text-xs">{l.hwid ? <span className="text-secondary">{l.hwid.slice(0, 10)}...</span> : <span className="text-muted-foreground">unbound</span>}</td>
+                        <td className="p-3 text-xs text-muted-foreground">{l.expires_at ? new Date(l.expires_at).toLocaleDateString() : "never"}</td>
+                        <td className="p-3 text-right">
+                          <Button onClick={() => toggleLicense(l)} variant="ghost" size="sm">
+                            {l.status === "active"
+                              ? <ShieldOff className="h-4 w-4 text-destructive" />
+                              : <RefreshCw className="h-4 w-4 text-primary" />}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {fLicenses.length === 0 && <div className="p-8 text-center font-mono text-muted-foreground text-sm">// no licenses</div>}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="logs">
+            <div className="border border-border bg-card overflow-x-auto">
+              <table className="w-full text-sm font-mono">
+                <thead className="bg-muted/30 border-b border-border text-xs text-muted-foreground">
+                  <tr>
+                    <th className="text-left p-3">timestamp</th>
+                    <th className="text-left p-3">owner</th>
+                    <th className="text-left p-3">result</th>
+                    <th className="text-left p-3">reason</th>
+                    <th className="text-left p-3">key</th>
+                    <th className="text-left p-3">ip</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fLogs.map((g) => (
+                    <tr key={g.id} className="border-b border-border/60 hover:bg-muted/20">
+                      <td className="p-3 text-xs text-muted-foreground">{new Date(g.created_at).toLocaleString()}</td>
+                      <td className="p-3 text-xs text-muted-foreground">{emailFor(g.user_id)}</td>
+                      <td className="p-3">
+                        {g.success ? <span className="text-primary">✓ ok</span> : <span className="text-destructive">✗ fail</span>}
+                      </td>
+                      <td className="p-3 text-xs">{g.reason}</td>
+                      <td className="p-3 text-xs text-secondary">{g.license_key?.slice(0, 16) ?? "—"}...</td>
+                      <td className="p-3 text-xs text-muted-foreground">{g.ip}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {fLogs.length === 0 && <div className="p-8 text-center font-mono text-muted-foreground text-sm">// no logs</div>}
+            </div>
+          </TabsContent>
+        </Tabs>
+
+        <div className="border border-secondary/40 bg-secondary/5 p-4 font-mono text-xs text-muted-foreground">
+          <Shield className="inline h-3.5 w-3.5 mr-1 text-secondary" />
+          super_admin_mode — all actions on this page are logged in the database audit trail.
+        </div>
+      </main>
+    </div>
+  );
+}
