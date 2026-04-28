@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { TIER_LIMITS, formatLimit } from "@/lib/tiers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,13 +15,26 @@ import {
 import { toast } from "sonner";
 import {
   Shield, LogOut, Plus, Copy, Trash2, Activity, Key as KeyIcon,
-  RefreshCw, AlertTriangle, ShieldOff,
+  RefreshCw, ShieldOff, Boxes, Crown, ChevronRight, Settings, RotateCcw,
 } from "lucide-react";
+import { Link } from "react-router-dom";
+import SecretRevealDialog from "@/components/SecretRevealDialog";
+
+type App = {
+  id: string;
+  name: string;
+  description: string | null;
+  api_key_id: string;
+  status: string;
+  secret_version: number;
+  secret_set_at: string;
+  created_at: string;
+};
 
 type License = {
   id: string;
+  app_id: string;
   license_key: string;
-  product: string;
   customer_email: string | null;
   notes: string | null;
   hwid: string | null;
@@ -33,6 +47,7 @@ type License = {
 
 type Log = {
   id: string;
+  app_id: string | null;
   license_key: string | null;
   hwid: string | null;
   ip: string | null;
@@ -50,84 +65,146 @@ function genKey() {
 
 export default function Dashboard() {
   const nav = useNavigate();
-  const { user, isAdmin, loading } = useAuth();
+  const { user, subscription, loading } = useAuth();
+  const [apps, setApps] = useState<App[]>([]);
+  const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [licenses, setLicenses] = useState<License[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
-  const [open, setOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  // form
-  const [product, setProduct] = useState("default");
+  // dialogs
+  const [appDialogOpen, setAppDialogOpen] = useState(false);
+  const [licDialogOpen, setLicDialogOpen] = useState(false);
+  const [secretReveal, setSecretReveal] = useState<{ secret: string; apiKeyId: string | null; title: string } | null>(null);
+
+  // app form
+  const [appName, setAppName] = useState("");
+  const [appDesc, setAppDesc] = useState("");
+  const [customSecret, setCustomSecret] = useState("");
+  const [useCustomSecret, setUseCustomSecret] = useState(false);
+
+  // license form
   const [customerEmail, setCustomerEmail] = useState("");
-  const [notes, setNotes] = useState("");
-  const [days, setDays] = useState<string>("30");
+  const [days, setDays] = useState("30");
+  const [licNotes, setLicNotes] = useState("");
 
-  useEffect(() => {
-    if (!loading && !user) nav("/auth");
-  }, [user, loading, nav]);
+  useEffect(() => { if (!loading && !user) nav("/auth"); }, [user, loading, nav]);
+  useEffect(() => { if (user) loadApps(); }, [user]);
+  useEffect(() => { if (selectedAppId) loadAppData(selectedAppId); }, [selectedAppId]);
 
-  useEffect(() => {
-    if (user && isAdmin) load();
-  }, [user, isAdmin]);
+  const tier = subscription?.tier ?? "free";
+  const limits = TIER_LIMITS[tier];
 
-  async function load() {
+  async function loadApps() {
     setRefreshing(true);
-    const [lic, lg] = await Promise.all([
-      supabase.from("licenses").select("*").order("created_at", { ascending: false }),
-      supabase.from("validation_logs").select("*").order("created_at", { ascending: false }).limit(100),
-    ]);
-    if (lic.data) setLicenses(lic.data as License[]);
-    if (lg.data) setLogs(lg.data as Log[]);
+    const { data } = await supabase.from("apps").select("*").order("created_at", { ascending: false });
+    const list = (data ?? []) as App[];
+    setApps(list);
+    if (list.length && !selectedAppId) setSelectedAppId(list[0].id);
+    if (list.length === 0) { setLicenses([]); setLogs([]); }
     setRefreshing(false);
+  }
+
+  async function loadAppData(appId: string) {
+    const [lic, lg] = await Promise.all([
+      supabase.from("licenses").select("*").eq("app_id", appId).order("created_at", { ascending: false }),
+      supabase.from("validation_logs").select("*").eq("app_id", appId).order("created_at", { ascending: false }).limit(100),
+    ]);
+    setLicenses((lic.data ?? []) as License[]);
+    setLogs((lg.data ?? []) as Log[]);
+  }
+
+  async function createApp(e: React.FormEvent) {
+    e.preventDefault();
+    if (apps.length >= limits.apps) {
+      toast.error(`tier_limit: ${limits.label} allows ${formatLimit(limits.apps)} apps`);
+      return;
+    }
+    const { data, error } = await supabase.functions.invoke("manage-app", {
+      body: {
+        action: "create_app",
+        name: appName,
+        description: appDesc || undefined,
+        custom_secret: useCustomSecret && customSecret ? customSecret : undefined,
+      },
+    });
+    if (error || !data?.ok) {
+      toast.error(data?.error ?? error?.message ?? "create_failed");
+      return;
+    }
+    toast.success("app_created");
+    setAppDialogOpen(false);
+    setAppName(""); setAppDesc(""); setCustomSecret(""); setUseCustomSecret(false);
+    await loadApps();
+    setSelectedAppId(data.app.id);
+    setSecretReveal({ secret: data.hmac_secret, apiKeyId: data.app.api_key_id, title: "app_secret_generated" });
+  }
+
+  async function rotateSecret(app: App) {
+    if (!confirm(`Rotate secret for "${app.name}"? Existing clients will fail until you redeploy with the new secret.`)) return;
+    const { data, error } = await supabase.functions.invoke("manage-app", {
+      body: { action: "rotate_secret", app_id: app.id },
+    });
+    if (error || !data?.ok) { toast.error(data?.error ?? error?.message ?? "rotate_failed"); return; }
+    toast.success("secret_rotated");
+    await loadApps();
+    setSecretReveal({ secret: data.hmac_secret, apiKeyId: app.api_key_id, title: `secret_rotated // ${app.name}` });
+  }
+
+  async function toggleAppStatus(app: App) {
+    const next = app.status === "active" ? "revoked" : "active";
+    const { error } = await supabase.from("apps").update({ status: next }).eq("id", app.id);
+    if (error) return toast.error(error.message);
+    toast.success(next === "revoked" ? "app_revoked" : "app_reactivated");
+    loadApps();
+  }
+
+  async function deleteApp(app: App) {
+    if (!confirm(`Delete "${app.name}" and all its licenses? This cannot be undone.`)) return;
+    const { error } = await supabase.from("apps").delete().eq("id", app.id);
+    if (error) return toast.error(error.message);
+    toast.success("app_deleted");
+    setSelectedAppId(null);
+    loadApps();
   }
 
   async function createLicense(e: React.FormEvent) {
     e.preventDefault();
+    if (!selectedAppId || !user) return;
+    if (limits.licenses !== Infinity && licenses.length >= limits.licenses) {
+      toast.error(`tier_limit: ${limits.label} allows ${formatLimit(limits.licenses)} licenses per app`);
+      return;
+    }
     const expires_at = days && Number(days) > 0
       ? new Date(Date.now() + Number(days) * 86400_000).toISOString()
       : null;
     const { error } = await supabase.from("licenses").insert({
+      app_id: selectedAppId,
+      user_id: user.id,
       license_key: genKey(),
-      product,
       customer_email: customerEmail || null,
-      notes: notes || null,
+      notes: licNotes || null,
       expires_at,
-      created_by: user!.id,
     });
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
+    if (error) { toast.error(error.message); return; }
     toast.success("license_generated");
-    setOpen(false);
-    setCustomerEmail(""); setNotes("");
-    load();
+    setLicDialogOpen(false);
+    setCustomerEmail(""); setLicNotes("");
+    loadAppData(selectedAppId);
   }
 
-  async function revoke(id: string) {
-    const { error } = await supabase.from("licenses").update({ status: "revoked" }).eq("id", id);
+  async function licenseAction(id: string, patch: Partial<License>) {
+    const { error } = await supabase.from("licenses").update(patch).eq("id", id);
     if (error) return toast.error(error.message);
-    toast.success("revoked");
-    load();
+    if (selectedAppId) loadAppData(selectedAppId);
   }
-  async function reactivate(id: string) {
-    const { error } = await supabase.from("licenses").update({ status: "active" }).eq("id", id);
-    if (error) return toast.error(error.message);
-    toast.success("reactivated");
-    load();
-  }
-  async function unbindHwid(id: string) {
-    const { error } = await supabase.from("licenses").update({ hwid: null, activated_at: null }).eq("id", id);
-    if (error) return toast.error(error.message);
-    toast.success("hwid_cleared");
-    load();
-  }
-  async function remove(id: string) {
-    if (!confirm("delete this license permanently?")) return;
+
+  async function deleteLicense(id: string) {
+    if (!confirm("delete license?")) return;
     const { error } = await supabase.from("licenses").delete().eq("id", id);
     if (error) return toast.error(error.message);
     toast.success("deleted");
-    load();
+    if (selectedAppId) loadAppData(selectedAppId);
   }
 
   function copy(text: string) {
@@ -141,45 +218,21 @@ export default function Dashboard() {
   }
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center font-mono text-muted-foreground">
-        loading_session...
-      </div>
-    );
+    return <div className="min-h-screen flex items-center justify-center font-mono text-muted-foreground">loading_session...</div>;
   }
 
-  if (!isAdmin) {
-    return (
-      <div className="min-h-screen flex items-center justify-center scanline bg-hero p-4">
-        <div className="max-w-md text-center border border-destructive/60 bg-card p-8">
-          <AlertTriangle className="h-10 w-10 text-destructive mx-auto mb-4" />
-          <h1 className="font-mono font-bold text-xl mb-2">ACCESS_DENIED</h1>
-          <p className="font-mono text-sm text-muted-foreground mb-6">
-            Your account ({user?.email}) does not have admin privileges.
-            <br /><br />
-            Grant admin via SQL:
-            <br />
-            <code className="text-primary block mt-2 text-xs break-all">
-              INSERT INTO user_roles (user_id, role) VALUES ('{user?.id}', 'admin');
-            </code>
-          </p>
-          <Button onClick={signOut} variant="outline" className="font-mono">
-            <LogOut className="h-4 w-4 mr-2" /> sign_out
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  const stats = {
-    total: licenses.length,
-    active: licenses.filter((l) => l.status === "active").length,
-    bound: licenses.filter((l) => l.hwid).length,
-    expired: licenses.filter((l) => l.expires_at && new Date(l.expires_at) < new Date()).length,
-  };
+  const selectedApp = apps.find((a) => a.id === selectedAppId) ?? null;
 
   return (
     <div className="min-h-screen scanline">
+      <SecretRevealDialog
+        open={!!secretReveal}
+        onOpenChange={(v) => !v && setSecretReveal(null)}
+        secret={secretReveal?.secret ?? null}
+        apiKeyId={secretReveal?.apiKeyId ?? null}
+        title={secretReveal?.title ?? ""}
+      />
+
       <header className="border-b border-border/60 backdrop-blur-sm bg-background/70 sticky top-0 z-40">
         <div className="container flex h-16 items-center justify-between">
           <div className="flex items-center gap-3">
@@ -190,7 +243,12 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button onClick={load} variant="ghost" size="sm" className="font-mono" disabled={refreshing}>
+            <Link to="/pricing">
+              <Badge variant="outline" className="font-mono border-secondary/60 text-secondary cursor-pointer hover:bg-secondary/10">
+                <Crown className="h-3 w-3 mr-1" /> {limits.label}
+              </Badge>
+            </Link>
+            <Button onClick={loadApps} variant="ghost" size="sm" className="font-mono" disabled={refreshing}>
               <RefreshCw className={`h-4 w-4 mr-1 ${refreshing ? "animate-spin" : ""}`} /> refresh
             </Button>
             <Button onClick={signOut} variant="ghost" size="sm" className="font-mono">
@@ -200,59 +258,43 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <main className="container py-8">
-        {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          {[
-            { l: "total_keys", v: stats.total, c: "primary" },
-            { l: "active", v: stats.active, c: "primary" },
-            { l: "hwid_bound", v: stats.bound, c: "secondary" },
-            { l: "expired", v: stats.expired, c: "destructive" },
-          ].map((s) => (
-            <div key={s.l} className="border border-border bg-card p-5">
-              <div className="text-xs font-mono text-muted-foreground mb-1">// {s.l}</div>
-              <div className={`text-3xl font-mono font-bold text-${s.c}`}>{s.v}</div>
-            </div>
-          ))}
-        </div>
-
-        <Tabs defaultValue="licenses">
-          <div className="flex items-center justify-between mb-4">
-            <TabsList className="bg-card border border-border">
-              <TabsTrigger value="licenses" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-                <KeyIcon className="h-4 w-4 mr-2" /> licenses
-              </TabsTrigger>
-              <TabsTrigger value="logs" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-                <Activity className="h-4 w-4 mr-2" /> audit_log
-              </TabsTrigger>
-            </TabsList>
-
-            <Dialog open={open} onOpenChange={setOpen}>
+      <main className="container py-8 grid lg:grid-cols-[280px_1fr] gap-6">
+        {/* Sidebar — Apps */}
+        <aside className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="font-mono text-xs text-muted-foreground">// apps ({apps.length}/{formatLimit(limits.apps)})</div>
+            <Dialog open={appDialogOpen} onOpenChange={setAppDialogOpen}>
               <DialogTrigger asChild>
-                <Button className="font-mono shadow-neon">
-                  <Plus className="h-4 w-4 mr-2" /> generate_key
+                <Button size="sm" variant="ghost" className="h-7 px-2 font-mono">
+                  <Plus className="h-3.5 w-3.5" />
                 </Button>
               </DialogTrigger>
               <DialogContent className="bg-card border-border">
-                <DialogHeader>
-                  <DialogTitle className="font-mono">// generate_license</DialogTitle>
-                </DialogHeader>
-                <form onSubmit={createLicense} className="space-y-4">
+                <DialogHeader><DialogTitle className="font-mono">// register_app</DialogTitle></DialogHeader>
+                <form onSubmit={createApp} className="space-y-4">
                   <div>
-                    <Label className="font-mono text-xs">$ product</Label>
-                    <Input value={product} onChange={(e) => setProduct(e.target.value)} className="font-mono mt-1" required />
+                    <Label className="font-mono text-xs">$ name</Label>
+                    <Input value={appName} onChange={(e) => setAppName(e.target.value)} required maxLength={100} className="font-mono mt-1" placeholder="MyGame v2" />
                   </div>
                   <div>
-                    <Label className="font-mono text-xs">$ customer_email (optional)</Label>
-                    <Input type="email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} className="font-mono mt-1" />
+                    <Label className="font-mono text-xs">$ description</Label>
+                    <Textarea value={appDesc} onChange={(e) => setAppDesc(e.target.value)} maxLength={500} className="font-mono mt-1" rows={2} />
                   </div>
                   <div>
-                    <Label className="font-mono text-xs">$ expires_in_days (0 = never)</Label>
-                    <Input type="number" min="0" value={days} onChange={(e) => setDays(e.target.value)} className="font-mono mt-1" />
-                  </div>
-                  <div>
-                    <Label className="font-mono text-xs">$ notes</Label>
-                    <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="font-mono mt-1" rows={2} />
+                    <label className="flex items-center gap-2 font-mono text-xs text-muted-foreground cursor-pointer">
+                      <input type="checkbox" checked={useCustomSecret} onChange={(e) => setUseCustomSecret(e.target.checked)} className="accent-primary" />
+                      provide my own HMAC secret (advanced)
+                    </label>
+                    {useCustomSecret && (
+                      <Input
+                        value={customSecret} onChange={(e) => setCustomSecret(e.target.value)}
+                        minLength={32} maxLength={256}
+                        className="font-mono mt-2" placeholder="32-256 char secret"
+                      />
+                    )}
+                    {!useCustomSecret && (
+                      <div className="text-xs font-mono text-muted-foreground mt-2">// 256-bit cryptographically random secret will be generated</div>
+                    )}
                   </div>
                   <DialogFooter>
                     <Button type="submit" className="font-mono shadow-neon">commit</Button>
@@ -262,132 +304,230 @@ export default function Dashboard() {
             </Dialog>
           </div>
 
-          <TabsContent value="licenses">
-            <div className="border border-border bg-card overflow-hidden">
-              {licenses.length === 0 ? (
-                <div className="p-12 text-center font-mono text-muted-foreground text-sm">
-                  // no licenses yet — generate your first key
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm font-mono">
-                    <thead className="bg-muted/30 border-b border-border text-xs text-muted-foreground">
-                      <tr>
-                        <th className="text-left p-3">key</th>
-                        <th className="text-left p-3">product</th>
-                        <th className="text-left p-3">status</th>
-                        <th className="text-left p-3">hwid</th>
-                        <th className="text-left p-3">expires</th>
-                        <th className="text-left p-3">customer</th>
-                        <th className="text-right p-3">actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {licenses.map((l) => {
-                        const expired = l.expires_at && new Date(l.expires_at) < new Date();
-                        return (
-                          <tr key={l.id} className="border-b border-border/60 hover:bg-muted/20">
-                            <td className="p-3">
-                              <button onClick={() => copy(l.license_key)} className="text-primary hover:text-glow flex items-center gap-1 text-xs">
-                                {l.license_key.slice(0, 24)}...
-                                <Copy className="h-3 w-3" />
-                              </button>
-                            </td>
-                            <td className="p-3 text-foreground/80">{l.product}</td>
-                            <td className="p-3">
-                              {l.status === "revoked" ? (
-                                <Badge variant="destructive" className="font-mono">revoked</Badge>
-                              ) : expired ? (
-                                <Badge variant="destructive" className="font-mono">expired</Badge>
-                              ) : (
-                                <Badge className="font-mono bg-primary/20 text-primary border border-primary/40 hover:bg-primary/20">active</Badge>
-                              )}
-                            </td>
-                            <td className="p-3 text-xs">
-                              {l.hwid ? (
-                                <span className="text-secondary" title={l.hwid}>{l.hwid.slice(0, 12)}...</span>
-                              ) : (
-                                <span className="text-muted-foreground">unbound</span>
-                              )}
-                            </td>
-                            <td className="p-3 text-xs text-muted-foreground">
-                              {l.expires_at ? new Date(l.expires_at).toLocaleDateString() : "never"}
-                            </td>
-                            <td className="p-3 text-xs text-muted-foreground">{l.customer_email ?? "—"}</td>
-                            <td className="p-3 text-right">
-                              <div className="inline-flex gap-1">
-                                {l.hwid && (
-                                  <Button onClick={() => unbindHwid(l.id)} variant="ghost" size="sm" title="unbind hwid">
-                                    <ShieldOff className="h-4 w-4 text-secondary" />
-                                  </Button>
-                                )}
-                                {l.status === "active" ? (
-                                  <Button onClick={() => revoke(l.id)} variant="ghost" size="sm" title="revoke">
-                                    <ShieldOff className="h-4 w-4 text-destructive" />
-                                  </Button>
-                                ) : (
-                                  <Button onClick={() => reactivate(l.id)} variant="ghost" size="sm" title="reactivate">
-                                    <RefreshCw className="h-4 w-4 text-primary" />
-                                  </Button>
-                                )}
-                                <Button onClick={() => remove(l.id)} variant="ghost" size="sm" title="delete">
-                                  <Trash2 className="h-4 w-4 text-destructive" />
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+          {apps.length === 0 && (
+            <div className="border border-border bg-card p-4 font-mono text-xs text-muted-foreground text-center">
+              <Boxes className="h-6 w-6 mx-auto mb-2 opacity-50" />
+              // no apps yet
             </div>
-          </TabsContent>
+          )}
 
-          <TabsContent value="logs">
-            <div className="border border-border bg-card overflow-hidden">
-              {logs.length === 0 ? (
-                <div className="p-12 text-center font-mono text-muted-foreground text-sm">
-                  // no validation attempts logged yet
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm font-mono">
-                    <thead className="bg-muted/30 border-b border-border text-xs text-muted-foreground">
-                      <tr>
-                        <th className="text-left p-3">timestamp</th>
-                        <th className="text-left p-3">result</th>
-                        <th className="text-left p-3">reason</th>
-                        <th className="text-left p-3">key</th>
-                        <th className="text-left p-3">hwid</th>
-                        <th className="text-left p-3">ip</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {logs.map((g) => (
-                        <tr key={g.id} className="border-b border-border/60 hover:bg-muted/20">
-                          <td className="p-3 text-xs text-muted-foreground">{new Date(g.created_at).toLocaleString()}</td>
-                          <td className="p-3">
-                            {g.success ? (
-                              <span className="text-primary">✓ ok</span>
-                            ) : (
-                              <span className="text-destructive">✗ fail</span>
-                            )}
-                          </td>
-                          <td className="p-3 text-xs text-foreground/80">{g.reason}</td>
-                          <td className="p-3 text-xs text-secondary">{g.license_key?.slice(0, 16) ?? "—"}...</td>
-                          <td className="p-3 text-xs text-muted-foreground">{g.hwid?.slice(0, 12) ?? "—"}</td>
-                          <td className="p-3 text-xs text-muted-foreground">{g.ip}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+          {apps.map((a) => (
+            <button
+              key={a.id}
+              onClick={() => setSelectedAppId(a.id)}
+              className={`w-full text-left border p-3 transition-all ${
+                selectedAppId === a.id
+                  ? "border-primary bg-primary/5 shadow-neon"
+                  : "border-border bg-card hover:border-primary/40"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-bold text-sm truncate">{a.name}</span>
+                {a.status === "revoked" ? (
+                  <Badge variant="destructive" className="font-mono text-[10px] py-0">revoked</Badge>
+                ) : (
+                  <ChevronRight className="h-3 w-3 text-primary flex-shrink-0" />
+                )}
+              </div>
+              <div className="text-[10px] font-mono text-muted-foreground mt-1 truncate">{a.api_key_id}</div>
+            </button>
+          ))}
+        </aside>
+
+        {/* Main */}
+        <section>
+          {!selectedApp ? (
+            <div className="border border-border bg-card p-12 text-center font-mono text-muted-foreground">
+              {apps.length === 0
+                ? "// register your first app to begin →"
+                : "// select an app from the sidebar"}
             </div>
-          </TabsContent>
-        </Tabs>
+          ) : (
+            <>
+              {/* App header */}
+              <div className="border border-border bg-card p-5 mb-4">
+                <div className="flex items-start justify-between gap-4 flex-wrap">
+                  <div>
+                    <h2 className="font-mono text-xl font-bold text-glow">{selectedApp.name}</h2>
+                    {selectedApp.description && <p className="font-mono text-sm text-muted-foreground mt-1">{selectedApp.description}</p>}
+                    <div className="mt-3 space-y-1 font-mono text-xs">
+                      <button onClick={() => copy(selectedApp.api_key_id)} className="flex items-center gap-2 text-secondary hover:text-glow group">
+                        <span className="text-muted-foreground">api_key_id:</span>
+                        <span>{selectedApp.api_key_id}</span>
+                        <Copy className="h-3 w-3 opacity-60 group-hover:opacity-100" />
+                      </button>
+                      <div className="text-muted-foreground">
+                        secret_version: <span className="text-foreground">v{selectedApp.secret_version}</span>
+                        <span className="ml-3">last_rotated: {new Date(selectedApp.secret_set_at).toLocaleDateString()}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => rotateSecret(selectedApp)} className="font-mono">
+                      <RotateCcw className="h-3.5 w-3.5 mr-1.5" /> rotate_secret
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => toggleAppStatus(selectedApp)} className="font-mono">
+                      <ShieldOff className="h-3.5 w-3.5 mr-1.5" />
+                      {selectedApp.status === "active" ? "revoke" : "reactivate"}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => deleteApp(selectedApp)} className="font-mono text-destructive hover:text-destructive border-destructive/40">
+                      <Trash2 className="h-3.5 w-3.5 mr-1.5" /> delete
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              <Tabs defaultValue="licenses">
+                <div className="flex items-center justify-between mb-4">
+                  <TabsList className="bg-card border border-border">
+                    <TabsTrigger value="licenses" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                      <KeyIcon className="h-4 w-4 mr-2" /> keys ({licenses.length}{limits.licenses === Infinity ? "" : `/${limits.licenses}`})
+                    </TabsTrigger>
+                    <TabsTrigger value="logs" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                      <Activity className="h-4 w-4 mr-2" /> audit_log
+                    </TabsTrigger>
+                  </TabsList>
+
+                  <Dialog open={licDialogOpen} onOpenChange={setLicDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button className="font-mono shadow-neon">
+                        <Plus className="h-4 w-4 mr-2" /> generate_key
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="bg-card border-border">
+                      <DialogHeader><DialogTitle className="font-mono">// generate_license</DialogTitle></DialogHeader>
+                      <form onSubmit={createLicense} className="space-y-4">
+                        <div>
+                          <Label className="font-mono text-xs">$ customer_email (optional)</Label>
+                          <Input type="email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} className="font-mono mt-1" />
+                        </div>
+                        <div>
+                          <Label className="font-mono text-xs">$ expires_in_days (0 = never)</Label>
+                          <Input type="number" min="0" value={days} onChange={(e) => setDays(e.target.value)} className="font-mono mt-1" />
+                        </div>
+                        <div>
+                          <Label className="font-mono text-xs">$ notes</Label>
+                          <Textarea value={licNotes} onChange={(e) => setLicNotes(e.target.value)} className="font-mono mt-1" rows={2} />
+                        </div>
+                        <DialogFooter><Button type="submit" className="font-mono shadow-neon">commit</Button></DialogFooter>
+                      </form>
+                    </DialogContent>
+                  </Dialog>
+                </div>
+
+                <TabsContent value="licenses">
+                  <div className="border border-border bg-card overflow-hidden">
+                    {licenses.length === 0 ? (
+                      <div className="p-12 text-center font-mono text-muted-foreground text-sm">// no keys for this app</div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm font-mono">
+                          <thead className="bg-muted/30 border-b border-border text-xs text-muted-foreground">
+                            <tr>
+                              <th className="text-left p-3">key</th>
+                              <th className="text-left p-3">status</th>
+                              <th className="text-left p-3">hwid</th>
+                              <th className="text-left p-3">expires</th>
+                              <th className="text-left p-3">customer</th>
+                              <th className="text-right p-3">actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {licenses.map((l) => {
+                              const expired = l.expires_at && new Date(l.expires_at) < new Date();
+                              return (
+                                <tr key={l.id} className="border-b border-border/60 hover:bg-muted/20">
+                                  <td className="p-3">
+                                    <button onClick={() => copy(l.license_key)} className="text-primary hover:text-glow flex items-center gap-1 text-xs">
+                                      {l.license_key.slice(0, 24)}...
+                                      <Copy className="h-3 w-3" />
+                                    </button>
+                                  </td>
+                                  <td className="p-3">
+                                    {l.status === "revoked" ? (
+                                      <Badge variant="destructive" className="font-mono">revoked</Badge>
+                                    ) : expired ? (
+                                      <Badge variant="destructive" className="font-mono">expired</Badge>
+                                    ) : (
+                                      <Badge className="font-mono bg-primary/20 text-primary border border-primary/40 hover:bg-primary/20">active</Badge>
+                                    )}
+                                  </td>
+                                  <td className="p-3 text-xs">
+                                    {l.hwid ? <span className="text-secondary" title={l.hwid}>{l.hwid.slice(0, 12)}...</span> : <span className="text-muted-foreground">unbound</span>}
+                                  </td>
+                                  <td className="p-3 text-xs text-muted-foreground">{l.expires_at ? new Date(l.expires_at).toLocaleDateString() : "never"}</td>
+                                  <td className="p-3 text-xs text-muted-foreground">{l.customer_email ?? "—"}</td>
+                                  <td className="p-3 text-right">
+                                    <div className="inline-flex gap-1">
+                                      {l.hwid && (
+                                        <Button onClick={() => licenseAction(l.id, { hwid: null, activated_at: null })} variant="ghost" size="sm" title="unbind hwid">
+                                          <ShieldOff className="h-4 w-4 text-secondary" />
+                                        </Button>
+                                      )}
+                                      {l.status === "active" ? (
+                                        <Button onClick={() => licenseAction(l.id, { status: "revoked" })} variant="ghost" size="sm" title="revoke">
+                                          <ShieldOff className="h-4 w-4 text-destructive" />
+                                        </Button>
+                                      ) : (
+                                        <Button onClick={() => licenseAction(l.id, { status: "active" })} variant="ghost" size="sm" title="reactivate">
+                                          <RefreshCw className="h-4 w-4 text-primary" />
+                                        </Button>
+                                      )}
+                                      <Button onClick={() => deleteLicense(l.id)} variant="ghost" size="sm" title="delete">
+                                        <Trash2 className="h-4 w-4 text-destructive" />
+                                      </Button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </TabsContent>
+
+                <TabsContent value="logs">
+                  <div className="border border-border bg-card overflow-hidden">
+                    {logs.length === 0 ? (
+                      <div className="p-12 text-center font-mono text-muted-foreground text-sm">// no validation attempts logged for this app</div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm font-mono">
+                          <thead className="bg-muted/30 border-b border-border text-xs text-muted-foreground">
+                            <tr>
+                              <th className="text-left p-3">timestamp</th>
+                              <th className="text-left p-3">result</th>
+                              <th className="text-left p-3">reason</th>
+                              <th className="text-left p-3">key</th>
+                              <th className="text-left p-3">hwid</th>
+                              <th className="text-left p-3">ip</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {logs.map((g) => (
+                              <tr key={g.id} className="border-b border-border/60 hover:bg-muted/20">
+                                <td className="p-3 text-xs text-muted-foreground">{new Date(g.created_at).toLocaleString()}</td>
+                                <td className="p-3">
+                                  {g.success ? <span className="text-primary">✓ ok</span> : <span className="text-destructive">✗ fail</span>}
+                                </td>
+                                <td className="p-3 text-xs text-foreground/80">{g.reason}</td>
+                                <td className="p-3 text-xs text-secondary">{g.license_key?.slice(0, 16) ?? "—"}...</td>
+                                <td className="p-3 text-xs text-muted-foreground">{g.hwid?.slice(0, 12) ?? "—"}</td>
+                                <td className="p-3 text-xs text-muted-foreground">{g.ip}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </TabsContent>
+              </Tabs>
+            </>
+          )}
+        </section>
       </main>
     </div>
   );
