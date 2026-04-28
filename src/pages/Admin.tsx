@@ -196,6 +196,9 @@ export default function Admin() {
             <TabsTrigger value="logs" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
               <Activity className="h-4 w-4 mr-2" /> logs ({fLogs.length})
             </TabsTrigger>
+            <TabsTrigger value="roles" className="font-mono data-[state=active]:bg-destructive data-[state=active]:text-destructive-foreground">
+              <UserCog className="h-4 w-4 mr-2" /> roles ({roles.length})
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="users">
