@@ -65,7 +65,7 @@ function genKey() {
 
 export default function Dashboard() {
   const nav = useNavigate();
-  const { user, subscription, loading } = useAuth();
+  const { user, subscription, isSuperAdmin, loading } = useAuth();
   const [apps, setApps] = useState<App[]>([]);
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [licenses, setLicenses] = useState<License[]>([]);
