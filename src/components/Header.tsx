@@ -23,6 +23,9 @@ export default function Header() {
           <a href="/#sdk" className="text-muted-foreground hover:text-primary transition-colors">
             ./sdk
           </a>
+          <Link to="/pricing" className="text-muted-foreground hover:text-primary transition-colors">
+            ./pricing
+          </Link>
           <Link
             to="/auth"
             className="flex items-center gap-2 px-4 py-2 border border-primary/60 text-primary hover:bg-primary hover:text-primary-foreground transition-all hover:shadow-neon"
