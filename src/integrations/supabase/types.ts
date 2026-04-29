@@ -62,6 +62,7 @@ export type Database = {
           app_id: string
           created_at: string
           customer_email: string | null
+          duration_days: number | null
           expires_at: string | null
           hwid: string | null
           id: string
@@ -77,6 +78,7 @@ export type Database = {
           app_id: string
           created_at?: string
           customer_email?: string | null
+          duration_days?: number | null
           expires_at?: string | null
           hwid?: string | null
           id?: string
@@ -92,6 +94,7 @@ export type Database = {
           app_id?: string
           created_at?: string
           customer_email?: string | null
+          duration_days?: number | null
           expires_at?: string | null
           hwid?: string | null
           id?: string

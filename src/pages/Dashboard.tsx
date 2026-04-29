@@ -40,6 +40,7 @@ type License = {
   hwid: string | null;
   status: string;
   expires_at: string | null;
+  duration_days: number | null;
   activated_at: string | null;
   last_validated_at: string | null;
   created_at: string;
@@ -175,16 +176,15 @@ export default function Dashboard() {
       toast.error(`tier_limit: ${limits.label} allows ${formatLimit(limits.licenses)} licenses per app`);
       return;
     }
-    const expires_at = days && Number(days) > 0
-      ? new Date(Date.now() + Number(days) * 86400_000).toISOString()
-      : null;
+    const dur = days && Number(days) > 0 ? Number(days) : null;
     const { error } = await supabase.from("licenses").insert({
       app_id: selectedAppId,
       user_id: user.id,
       license_key: genKey(),
       customer_email: customerEmail || null,
       notes: licNotes || null,
-      expires_at,
+      duration_days: dur,
+      expires_at: null, // set on first HWID bind
     });
     if (error) { toast.error(error.message); return; }
     toast.success("license_generated");
@@ -414,7 +414,7 @@ export default function Dashboard() {
                           <Input type="email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} className="font-mono mt-1" />
                         </div>
                         <div>
-                          <Label className="font-mono text-xs">$ expires_in_days (0 = never)</Label>
+                          <Label className="font-mono text-xs">$ duration_days (0 = lifetime, counts from first device bind)</Label>
                           <Input type="number" min="0" value={days} onChange={(e) => setDays(e.target.value)} className="font-mono mt-1" />
                         </div>
                         <div>
@@ -467,12 +467,18 @@ export default function Dashboard() {
                                   <td className="p-3 text-xs">
                                     {l.hwid ? <span className="text-secondary" title={l.hwid}>{l.hwid.slice(0, 12)}...</span> : <span className="text-muted-foreground">unbound</span>}
                                   </td>
-                                  <td className="p-3 text-xs text-muted-foreground">{l.expires_at ? new Date(l.expires_at).toLocaleDateString() : "never"}</td>
+                                  <td className="p-3 text-xs text-muted-foreground">
+                                    {l.expires_at
+                                      ? new Date(l.expires_at).toLocaleDateString()
+                                      : l.duration_days
+                                        ? <span className="text-muted-foreground/70">{l.duration_days}d on bind</span>
+                                        : "never"}
+                                  </td>
                                   <td className="p-3 text-xs text-muted-foreground">{l.customer_email ?? "—"}</td>
                                   <td className="p-3 text-right">
                                     <div className="inline-flex gap-1">
                                       {l.hwid && (
-                                        <Button onClick={() => licenseAction(l.id, { hwid: null, activated_at: null })} variant="ghost" size="sm" title="unbind hwid">
+                                        <Button onClick={() => licenseAction(l.id, { hwid: null, activated_at: null, expires_at: null })} variant="ghost" size="sm" title="reset hwid (also resets expiry)">
                                           <ShieldOff className="h-4 w-4 text-secondary" />
                                         </Button>
                                       )}

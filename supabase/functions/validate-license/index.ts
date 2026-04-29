@@ -160,11 +160,20 @@ Deno.serve(async (req) => {
       return respond(403, { valid: false, error: "expired", expires_at: lic.expires_at }, nonce, secret);
     }
 
-    // 5. HWID lock
+    // 5. HWID lock — also start the expiration clock on first bind
     if (!lic.hwid) {
+      const nowIso = new Date().toISOString();
+      const computedExpiry = lic.duration_days
+        ? new Date(Date.now() + Number(lic.duration_days) * 86400_000).toISOString()
+        : lic.expires_at; // keep existing if pre-set, else null
       await supabase.from("licenses").update({
-        hwid, activated_at: new Date().toISOString(), last_validated_at: new Date().toISOString(),
+        hwid,
+        activated_at: nowIso,
+        last_validated_at: nowIso,
+        expires_at: computedExpiry,
       }).eq("id", lic.id);
+      // reflect for response
+      lic.expires_at = computedExpiry;
     } else if (lic.hwid !== hwid) {
       await log(app.id, app.user_id, license_key, hwid, false, "hwid_mismatch");
       return respond(403, { valid: false, error: "hwid_mismatch" }, nonce, secret);
