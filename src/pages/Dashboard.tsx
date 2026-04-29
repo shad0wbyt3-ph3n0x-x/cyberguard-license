@@ -40,6 +40,7 @@ type License = {
   hwid: string | null;
   status: string;
   expires_at: string | null;
+  duration_days: number | null;
   activated_at: string | null;
   last_validated_at: string | null;
   created_at: string;
