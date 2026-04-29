@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import {
   Shield, ArrowLeft, Users, Boxes, Key as KeyIcon, Activity,
-  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X,
+  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X, RotateCcw,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -111,6 +111,14 @@ export default function Admin() {
     const { error } = await supabase.from("licenses").update({ status: next }).eq("id", l.id);
     if (error) return toast.error(error.message);
     toast.success(next === "revoked" ? "license_revoked" : "license_reactivated");
+    loadAll();
+  }
+  async function resetHwid(l: LicRow) {
+    if (!l.hwid) return toast.error("hwid_already_unbound");
+    if (!confirm(`reset hwid for ${l.license_key.slice(0, 16)}...?`)) return;
+    const { error } = await supabase.from("licenses").update({ hwid: null, activated_at: null }).eq("id", l.id);
+    if (error) return toast.error(error.message);
+    toast.success("hwid_reset");
     loadAll();
   }
 
@@ -332,11 +340,18 @@ export default function Admin() {
                         <td className="p-3 text-xs">{l.hwid ? <span className="text-secondary">{l.hwid.slice(0, 10)}...</span> : <span className="text-muted-foreground">unbound</span>}</td>
                         <td className="p-3 text-xs text-muted-foreground">{l.expires_at ? new Date(l.expires_at).toLocaleDateString() : "never"}</td>
                         <td className="p-3 text-right">
-                          <Button onClick={() => toggleLicense(l)} variant="ghost" size="sm">
-                            {l.status === "active"
-                              ? <ShieldOff className="h-4 w-4 text-destructive" />
-                              : <RefreshCw className="h-4 w-4 text-primary" />}
-                          </Button>
+                          <div className="flex items-center justify-end gap-1">
+                            {l.hwid && (
+                              <Button onClick={() => resetHwid(l)} variant="ghost" size="sm" title="reset hwid">
+                                <RotateCcw className="h-4 w-4 text-secondary" />
+                              </Button>
+                            )}
+                            <Button onClick={() => toggleLicense(l)} variant="ghost" size="sm" title={l.status === "active" ? "revoke" : "reactivate"}>
+                              {l.status === "active"
+                                ? <ShieldOff className="h-4 w-4 text-destructive" />
+                                : <RefreshCw className="h-4 w-4 text-primary" />}
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     );
