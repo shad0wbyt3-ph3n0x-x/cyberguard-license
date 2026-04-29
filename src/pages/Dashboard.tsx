@@ -175,16 +175,15 @@ export default function Dashboard() {
       toast.error(`tier_limit: ${limits.label} allows ${formatLimit(limits.licenses)} licenses per app`);
       return;
     }
-    const expires_at = days && Number(days) > 0
-      ? new Date(Date.now() + Number(days) * 86400_000).toISOString()
-      : null;
+    const dur = days && Number(days) > 0 ? Number(days) : null;
     const { error } = await supabase.from("licenses").insert({
       app_id: selectedAppId,
       user_id: user.id,
       license_key: genKey(),
       customer_email: customerEmail || null,
       notes: licNotes || null,
-      expires_at,
+      duration_days: dur,
+      expires_at: null, // set on first HWID bind
     });
     if (error) { toast.error(error.message); return; }
     toast.success("license_generated");
