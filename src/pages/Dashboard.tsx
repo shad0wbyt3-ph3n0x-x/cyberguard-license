@@ -255,6 +255,11 @@ export default function Dashboard() {
                 <Crown className="h-3 w-3 mr-1" /> {limits.label}
               </Badge>
             </Link>
+            <Link to="/api-tester">
+              <Button variant="ghost" size="sm" className="font-mono">
+                <Activity className="h-4 w-4 mr-1" /> api_tester
+              </Button>
+            </Link>
             <Button onClick={loadApps} variant="ghost" size="sm" className="font-mono" disabled={refreshing}>
               <RefreshCw className={`h-4 w-4 mr-1 ${refreshing ? "animate-spin" : ""}`} /> refresh
             </Button>
