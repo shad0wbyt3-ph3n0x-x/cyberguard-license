@@ -491,21 +491,12 @@ export default function Admin() {
                                   <div className="inline-flex gap-2">
                                     <Button
                                       onClick={() => grantRole(p.user_id, "admin")}
-                                      disabled={hasAdmin}
+                                      disabled={hasAdmin || hasSuper}
                                       size="sm" variant="outline"
                                       className="font-mono border-secondary/60 text-secondary hover:bg-secondary/10"
                                     >
                                       <Shield className="h-3.5 w-3.5 mr-1.5" />
-                                      {hasAdmin ? "is_admin" : "+ admin"}
-                                    </Button>
-                                    <Button
-                                      onClick={() => grantRole(p.user_id, "super_admin")}
-                                      disabled={hasSuper}
-                                      size="sm" variant="outline"
-                                      className="font-mono border-destructive/60 text-destructive hover:bg-destructive/10"
-                                    >
-                                      <Crown className="h-3.5 w-3.5 mr-1.5" />
-                                      {hasSuper ? "is_super" : "+ super_admin"}
+                                      {hasSuper ? "is_super" : hasAdmin ? "is_admin" : "+ admin"}
                                     </Button>
                                   </div>
                                 </td>
