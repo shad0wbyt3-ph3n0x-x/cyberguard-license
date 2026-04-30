@@ -8,6 +8,7 @@ import { ArrowLeft, Play, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 
 const FN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/validate-license`;
+const HB_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/license-heartbeat`;
 const ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
 
 async function hmacHex(secret: string, msg: string) {
@@ -36,6 +37,11 @@ export default function ApiTester() {
   const [status, setStatus] = useState<number | null>(null);
   const [latency, setLatency] = useState<number | null>(null);
 
+  const [sessionToken, setSessionToken] = useState("");
+  const [signingKey, setSigningKey] = useState("");
+  const [sessionExp, setSessionExp] = useState("");
+  const [hbCount, setHbCount] = useState(0);
+
   async function buildBody() {
     const nonce = randomHex(16);
     const timestamp = Math.floor(Date.now() / 1000);
@@ -45,45 +51,69 @@ export default function ApiTester() {
   }
 
   async function send() {
-    if (!apiKeyId || !secret || !licenseKey || !hwid) {
-      toast.error("fill_all_fields");
-      return;
-    }
-    setBusy(true);
-    setResponse("");
-    setStatus(null);
-    setLatency(null);
+    if (!apiKeyId || !secret || !licenseKey || !hwid) { toast.error("fill_all_fields"); return; }
+    setBusy(true); setResponse(""); setStatus(null); setLatency(null);
     try {
       const body = await buildBody();
       setRequest(JSON.stringify(body, null, 2));
       const t0 = performance.now();
       const res = await fetch(FN_URL, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": ANON,
-          "Authorization": `Bearer ${ANON}`,
-        },
+        headers: { "Content-Type": "application/json", "apikey": ANON, "Authorization": `Bearer ${ANON}` },
         body: JSON.stringify(body),
       });
       const t1 = performance.now();
       const text = await res.text();
-      setStatus(res.status);
-      setLatency(Math.round(t1 - t0));
-      try { setResponse(JSON.stringify(JSON.parse(text), null, 2)); }
-      catch { setResponse(text); }
-    } catch (e) {
-      setResponse(String(e));
-    } finally {
-      setBusy(false);
-    }
+      setStatus(res.status); setLatency(Math.round(t1 - t0));
+      try {
+        const parsed = JSON.parse(text);
+        setResponse(JSON.stringify(parsed, null, 2));
+        if (parsed.session_token) {
+          setSessionToken(parsed.session_token);
+          setSigningKey(parsed.next_signing_key);
+          setSessionExp(parsed.session_expires_at ?? "");
+          setHbCount(0);
+          toast.success("session_opened — heartbeat ready");
+        }
+      } catch { setResponse(text); }
+    } catch (e) { setResponse(String(e)); }
+    finally { setBusy(false); }
+  }
+
+  async function heartbeat() {
+    if (!sessionToken || !signingKey) { toast.error("no_session — run validate first"); return; }
+    setBusy(true);
+    try {
+      const nonce = randomHex(16);
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signature = await hmacHex(signingKey, `${sessionToken}|${nonce}|${timestamp}`);
+      const body = { session_token: sessionToken, nonce, timestamp, signature };
+      setRequest(JSON.stringify(body, null, 2));
+      const t0 = performance.now();
+      const res = await fetch(HB_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "apikey": ANON, "Authorization": `Bearer ${ANON}` },
+        body: JSON.stringify(body),
+      });
+      const t1 = performance.now();
+      const text = await res.text();
+      setStatus(res.status); setLatency(Math.round(t1 - t0));
+      const parsed = JSON.parse(text);
+      setResponse(JSON.stringify(parsed, null, 2));
+      if (parsed.next_signing_key) {
+        setSigningKey(parsed.next_signing_key);
+        setSessionExp(parsed.session_expires_at ?? "");
+        setHbCount((n) => n + 1);
+      } else {
+        setSessionToken(""); setSigningKey("");
+        toast.error(`session_terminated: ${parsed.error}`);
+      }
+    } catch (e) { setResponse(String(e)); }
+    finally { setBusy(false); }
   }
 
   async function preview() {
-    if (!apiKeyId || !secret || !licenseKey || !hwid) {
-      toast.error("fill_all_fields");
-      return;
-    }
+    if (!apiKeyId || !secret || !licenseKey || !hwid) { toast.error("fill_all_fields"); return; }
     const body = await buildBody();
     setRequest(JSON.stringify(body, null, 2));
   }
@@ -103,7 +133,7 @@ export default function ApiTester() {
             <Wand2 className="h-6 w-6 text-primary" />
             <div>
               <div className="font-mono font-bold">API_TESTER</div>
-              <div className="text-xs font-mono text-muted-foreground">// validate-license sandbox</div>
+              <div className="text-xs font-mono text-muted-foreground">// validate-license + heartbeat sandbox</div>
             </div>
           </div>
           <Link to="/dashboard">
@@ -115,7 +145,6 @@ export default function ApiTester() {
       </header>
 
       <main className="container py-8 grid gap-6 lg:grid-cols-2">
-        {/* Inputs */}
         <section className="border border-border bg-card p-6 space-y-4">
           <h2 className="font-mono text-sm text-muted-foreground">// REQUEST_INPUTS</h2>
 
@@ -131,7 +160,7 @@ export default function ApiTester() {
 
           <div className="space-y-1">
             <Label className="font-mono text-xs">license_key</Label>
-            <Input value={licenseKey} onChange={(e) => setLicenseKey(e.target.value)} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" className="font-mono" />
+            <Input value={licenseKey} onChange={(e) => setLicenseKey(e.target.value)} placeholder="STNL-XXXX-..." className="font-mono" />
           </div>
 
           <div className="space-y-1">
@@ -139,24 +168,35 @@ export default function ApiTester() {
             <Input value={hwid} onChange={(e) => setHwid(e.target.value)} className="font-mono" />
           </div>
 
-          <div className="flex gap-2 pt-2">
+          <div className="flex gap-2 pt-2 flex-wrap">
             <Button onClick={preview} variant="outline" className="font-mono" disabled={busy}>
               <Wand2 className="h-4 w-4 mr-1" /> preview_body
             </Button>
             <Button onClick={send} className="font-mono" disabled={busy}>
-              <Play className="h-4 w-4 mr-1" /> {busy ? "sending..." : "send_request"}
+              <Play className="h-4 w-4 mr-1" /> {busy ? "sending..." : "validate_license"}
+            </Button>
+            <Button onClick={heartbeat} variant="outline" className="font-mono border-secondary/60 text-secondary hover:bg-secondary/10" disabled={busy || !sessionToken}>
+              <Play className="h-4 w-4 mr-1" /> heartbeat #{hbCount + 1}
             </Button>
           </div>
 
+          {sessionToken && (
+            <div className="text-xs font-mono pt-3 border-t border-secondary/30 space-y-1 bg-secondary/5 p-3">
+              <div className="text-secondary">// LIVE_SESSION (rotating key)</div>
+              <div className="text-muted-foreground">token: <span className="text-foreground">{sessionToken.slice(0, 20)}...</span></div>
+              <div className="text-muted-foreground">key_v{hbCount}: <span className="text-foreground">{signingKey.slice(0, 20)}...</span> (one-time-use)</div>
+              <div className="text-muted-foreground">expires: <span className="text-foreground">{sessionExp ? new Date(sessionExp).toLocaleTimeString() : "—"}</span></div>
+            </div>
+          )}
+
           <div className="text-xs font-mono text-muted-foreground pt-2 border-t border-border space-y-1">
-            <div>// endpoint:</div>
-            <div className="break-all text-secondary">{FN_URL}</div>
-            <div className="pt-2">// signature = HMAC_SHA256(secret, "api_key_id|license_key|hwid|nonce|timestamp")</div>
-            <div>// timestamp window: ±30s</div>
+            <div>// validate sig = HMAC_SHA256(secret, "api_key_id|license_key|hwid|nonce|timestamp")</div>
+            <div>// heartbeat sig = HMAC_SHA256(rotating_key, "session_token|nonce|timestamp")</div>
+            <div>// session: 15min TTL, key rotates every request, IP+UA+country bound</div>
+            <div>// hard-blocks on: datacenter/Tor IP, IP/UA/country change, replay, bad sig</div>
           </div>
         </section>
 
-        {/* Output */}
         <section className="space-y-4">
           <div className="border border-border bg-card p-6">
             <h2 className="font-mono text-sm text-muted-foreground mb-2">// REQUEST_BODY</h2>

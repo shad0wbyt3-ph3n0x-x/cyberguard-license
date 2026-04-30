@@ -1,51 +1,27 @@
-// Multi-tenant license validation
-// Lookup app by api_key_id, decrypt its HMAC secret, verify request, enforce HWID + expiry.
+// Multi-tenant license validation — initial handshake.
+// Verifies HMAC, enforces HWID + expiry, runs anti-proxy heuristics, and issues
+// a session_token bound to license+hwid+ip+UA. Subsequent requests use
+// /license-heartbeat which rotates the signing key on every call.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import {
+  corsHeaders, hmacHex, timingSafeEqual, decryptSecret, unpackSecretBytea,
+  randHex, sha256Hex, getClientIp, getCountry, fingerprintHash, runProxyHeuristics,
+} from "../_shared/security.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
-const MASTER_KEY = Deno.env.get("LICENSE_HMAC_SECRET")!; // master encryption key
+const MASTER_KEY = Deno.env.get("LICENSE_HMAC_SECRET")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 const TIMESTAMP_WINDOW_SEC = 30;
-
-// ---- crypto helpers ----
-async function hmacHex(secret: string, msg: string): Promise<string> {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(msg));
-  return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let r = 0;
-  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return r === 0;
-}
-async function deriveAesKey(master: string): Promise<CryptoKey> {
-  const enc = new TextEncoder();
-  const hash = await crypto.subtle.digest("SHA-256", enc.encode(master));
-  return crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
-}
-async function decryptSecret(packed: Uint8Array): Promise<string> {
-  // Layout: iv(12) || ciphertext+tag
-  const iv = packed.slice(0, 12);
-  const data = packed.slice(12);
-  const key = await deriveAesKey(MASTER_KEY);
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
-  return new TextDecoder().decode(plain);
-}
+const SESSION_TTL_MIN = 15;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE);
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = getClientIp(req);
+  const country = getCountry(req);
+  const fpHash = await fingerprintHash(req);
 
   const log = async (
     appId: string | null,
@@ -85,7 +61,6 @@ Deno.serve(async (req) => {
       return respond(400, { valid: false, error: "missing_fields" }, null, null);
     }
 
-    // Lookup app + encrypted secret via service role (bypasses column REVOKE)
     const { data: app } = await supabase
       .from("apps")
       .select("id, user_id, status, hmac_secret_enc")
@@ -101,12 +76,9 @@ Deno.serve(async (req) => {
       return respond(403, { valid: false, error: "app_revoked" }, null, null);
     }
 
-    // Decrypt secret. Supabase returns bytea as "\\x..." hex string.
     let secret: string;
     try {
-      const hex = String(app.hmac_secret_enc).replace(/^\\?x/, "");
-      const bytes = new Uint8Array(hex.match(/.{2}/g)!.map((h) => parseInt(h, 16)));
-      secret = await decryptSecret(bytes);
+      secret = await decryptSecret(MASTER_KEY, unpackSecretBytea(app.hmac_secret_enc));
     } catch (e) {
       console.error("decrypt failed", e);
       await log(app.id, app.user_id, license_key, hwid, false, "secret_decrypt_failed");
@@ -121,14 +93,14 @@ Deno.serve(async (req) => {
       return respond(401, { valid: false, error: "stale_timestamp" }, nonce, secret);
     }
 
-    // 2. HMAC verification (over api_key_id|license_key|hwid|nonce|timestamp)
+    // 2. HMAC verification
     const expected = await hmacHex(secret, `${api_key_id}|${license_key}|${hwid}|${nonce}|${timestamp}`);
     if (!timingSafeEqual(expected, String(signature).toLowerCase())) {
       await log(app.id, app.user_id, license_key, hwid, false, "bad_signature");
       return respond(401, { valid: false, error: "bad_signature" }, null, null);
     }
 
-    // 3. Nonce anti-replay (per-app unique)
+    // 3. Nonce anti-replay
     const { error: nonceErr } = await supabase.from("nonces").insert({
       app_id: app.id, nonce, license_key,
     });
@@ -136,17 +108,19 @@ Deno.serve(async (req) => {
       await log(app.id, app.user_id, license_key, hwid, false, "replayed_nonce");
       return respond(401, { valid: false, error: "replayed_nonce" }, nonce, secret);
     }
-    // Best-effort cleanup
     await supabase.from("nonces").delete().lt("expires_at", new Date().toISOString());
 
-    // 4. License lookup (must belong to this app)
-    const { data: lic } = await supabase
-      .from("licenses")
-      .select("*")
-      .eq("license_key", license_key)
-      .eq("app_id", app.id)
-      .maybeSingle();
+    // 4. Blocklist check
+    const { data: blocked } = await supabase.from("license_blocklist")
+      .select("id, reason").eq("license_key", license_key).eq("hwid", hwid).maybeSingle();
+    if (blocked) {
+      await log(app.id, app.user_id, license_key, hwid, false, `blocked_${blocked.reason}`);
+      return respond(403, { valid: false, error: "device_blocked", reason: blocked.reason }, nonce, secret);
+    }
 
+    // 5. License lookup
+    const { data: lic } = await supabase
+      .from("licenses").select("*").eq("license_key", license_key).eq("app_id", app.id).maybeSingle();
     if (!lic) {
       await log(app.id, app.user_id, license_key, hwid, false, "not_found");
       return respond(404, { valid: false, error: "not_found" }, nonce, secret);
@@ -160,9 +134,19 @@ Deno.serve(async (req) => {
       return respond(403, { valid: false, error: "expired", expires_at: lic.expires_at }, nonce, secret);
     }
 
-    // 5. HWID lock — start the expiration clock on FIRST bind only.
-    //    After an HWID reset, expires_at + activated_at are preserved so the
-    //    clock keeps running from the original first bind.
+    // 6. Anti-proxy heuristics — HARD BLOCK
+    const proxyFlags = runProxyHeuristics(ip);
+    if (proxyFlags.length > 0) {
+      const reason = proxyFlags[0];
+      // permanent block for this device
+      await supabase.from("license_blocklist").insert({
+        license_key, hwid, ip, reason,
+      });
+      await log(app.id, app.user_id, license_key, hwid, false, `flag_${reason}`);
+      return respond(403, { valid: false, error: "anti_proxy_block", flag: reason }, nonce, secret);
+    }
+
+    // 7. HWID bind / verify (preserves expires_at on re-bind)
     if (!lic.hwid) {
       const nowIso = new Date().toISOString();
       const isFirstEverBind = !lic.expires_at && !lic.activated_at;
@@ -183,8 +167,36 @@ Deno.serve(async (req) => {
       await supabase.from("licenses").update({ last_validated_at: new Date().toISOString() }).eq("id", lic.id);
     }
 
+    // 8. Issue session token + initial rotating signing key
+    //    Revoke any prior sessions for this license+hwid (single live session per device).
+    await supabase.from("license_sessions").update({ revoked: true, revoked_reason: "superseded" })
+      .eq("license_id", lic.id).eq("hwid", hwid).eq("revoked", false);
+
+    const session_token = randHex(32);
+    const signing_key = randHex(32);
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MIN * 60_000).toISOString();
+    await supabase.from("license_sessions").insert({
+      license_id: lic.id,
+      app_id: app.id,
+      user_id: app.user_id,
+      session_token,
+      current_signing_key: signing_key,
+      hwid,
+      bound_ip: ip,
+      bound_country: country,
+      bound_ua_hash: fpHash,
+      expires_at: expiresAt,
+    });
+
     await log(app.id, app.user_id, license_key, hwid, true, "ok");
-    return respond(200, { valid: true, expires_at: lic.expires_at }, nonce, secret);
+    return respond(200, {
+      valid: true,
+      expires_at: lic.expires_at,
+      session_token,
+      next_signing_key: signing_key,
+      session_expires_at: expiresAt,
+      heartbeat_path: "/functions/v1/license-heartbeat",
+    }, nonce, secret);
   } catch (e) {
     console.error("validate-license error", e);
     return respond(500, { valid: false, error: "server_error" }, null, null);

@@ -56,6 +56,90 @@ export type Database = {
         }
         Relationships: []
       }
+      license_blocklist: {
+        Row: {
+          created_at: string
+          hwid: string | null
+          id: string
+          ip: string | null
+          license_key: string
+          reason: string
+        }
+        Insert: {
+          created_at?: string
+          hwid?: string | null
+          id?: string
+          ip?: string | null
+          license_key: string
+          reason: string
+        }
+        Update: {
+          created_at?: string
+          hwid?: string | null
+          id?: string
+          ip?: string | null
+          license_key?: string
+          reason?: string
+        }
+        Relationships: []
+      }
+      license_sessions: {
+        Row: {
+          app_id: string
+          bound_country: string | null
+          bound_ip: string
+          bound_ua_hash: string
+          created_at: string
+          current_signing_key: string
+          expires_at: string
+          hwid: string
+          id: string
+          last_seen_at: string
+          license_id: string
+          request_count: number
+          revoked: boolean
+          revoked_reason: string | null
+          session_token: string
+          user_id: string
+        }
+        Insert: {
+          app_id: string
+          bound_country?: string | null
+          bound_ip: string
+          bound_ua_hash: string
+          created_at?: string
+          current_signing_key: string
+          expires_at?: string
+          hwid: string
+          id?: string
+          last_seen_at?: string
+          license_id: string
+          request_count?: number
+          revoked?: boolean
+          revoked_reason?: string | null
+          session_token: string
+          user_id: string
+        }
+        Update: {
+          app_id?: string
+          bound_country?: string | null
+          bound_ip?: string
+          bound_ua_hash?: string
+          created_at?: string
+          current_signing_key?: string
+          expires_at?: string
+          hwid?: string
+          id?: string
+          last_seen_at?: string
+          license_id?: string
+          request_count?: number
+          revoked?: boolean
+          revoked_reason?: string | null
+          session_token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       licenses: {
         Row: {
           activated_at: string | null

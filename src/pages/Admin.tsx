@@ -63,6 +63,10 @@ export default function Admin() {
   }
 
   async function grantRole(userId: string, role: "super_admin" | "admin") {
+    if (role === "super_admin") {
+      const typed = prompt(`Granting SUPER_ADMIN to this user gives them full platform control.\n\nType GRANT (uppercase) to confirm:`);
+      if (typed !== "GRANT") { toast.error("cancelled"); return; }
+    }
     const { error } = await supabase.from("user_roles").insert({ user_id: userId, role });
     if (error) {
       if (error.code === "23505") toast.error("user already has this role");
@@ -496,7 +500,17 @@ export default function Admin() {
                                       className="font-mono border-secondary/60 text-secondary hover:bg-secondary/10"
                                     >
                                       <Shield className="h-3.5 w-3.5 mr-1.5" />
-                                      {hasSuper ? "is_super" : hasAdmin ? "is_admin" : "+ admin"}
+                                      {hasAdmin ? "is_admin" : "+ admin"}
+                                    </Button>
+                                    <Button
+                                      onClick={() => grantRole(p.user_id, "super_admin")}
+                                      disabled={hasSuper}
+                                      size="sm" variant="outline"
+                                      className="font-mono border-destructive/60 text-destructive hover:bg-destructive/10"
+                                      title="requires typing GRANT to confirm"
+                                    >
+                                      <Crown className="h-3.5 w-3.5 mr-1.5" />
+                                      {hasSuper ? "is_super" : "+ super_admin"}
                                     </Button>
                                   </div>
                                 </td>
@@ -512,7 +526,7 @@ export default function Admin() {
 
               <div className="border border-secondary/40 bg-secondary/5 p-4 font-mono text-xs text-muted-foreground space-y-1">
                 <div className="text-secondary"><Shield className="inline h-3.5 w-3.5 mr-1" /> role_reference:</div>
-                <div>· <span className="text-destructive">super_admin</span> — granted automatically to the first registered user (DB-level). Cannot be granted from this UI.</div>
+                <div>· <span className="text-destructive">super_admin</span> — full read + revoke + manage roles. First-ever user gets this automatically. Granting requires typing <span className="text-destructive">GRANT</span>.</div>
                 <div>· <span className="text-secondary">admin</span> — read-only access to all accounts (cannot revoke or grant)</div>
                 <div className="text-muted-foreground/60 pt-1">// last super_admin cannot be revoked (safety lock)</div>
               </div>
