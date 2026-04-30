@@ -176,15 +176,13 @@ export default function Dashboard() {
       toast.error(`tier_limit: ${limits.label} allows ${formatLimit(limits.licenses)} licenses per app`);
       return;
     }
-    const dur = days && Number(days) > 0 ? Number(days) : null;
-    const { error } = await supabase.from("licenses").insert({
-      app_id: selectedAppId,
-      user_id: user.id,
-      license_key: genKey(),
-      customer_email: customerEmail || null,
-      notes: licNotes || null,
-      duration_days: dur,
-      expires_at: null, // set on first HWID bind
+    const dur = days && Number(days) > 0 ? Number(days) : 0; // 0 = lifetime
+    const { error } = await supabase.rpc("generate_license", {
+      _app_id: selectedAppId,
+      _license_key: genKey(),
+      _customer_email: customerEmail || null,
+      _notes: licNotes || null,
+      _duration_days: dur,
     });
     if (error) { toast.error(error.message); return; }
     toast.success("license_generated");
@@ -254,6 +252,11 @@ export default function Dashboard() {
               <Badge variant="outline" className="font-mono border-secondary/60 text-secondary cursor-pointer hover:bg-secondary/10">
                 <Crown className="h-3 w-3 mr-1" /> {limits.label}
               </Badge>
+            </Link>
+            <Link to="/sub-users">
+              <Button variant="ghost" size="sm" className="font-mono">
+                <Crown className="h-4 w-4 mr-1" /> sub_users
+              </Button>
             </Link>
             <Link to="/api-tester">
               <Button variant="ghost" size="sm" className="font-mono">
@@ -478,8 +481,8 @@ export default function Dashboard() {
                                   <td className="p-3 text-right">
                                     <div className="inline-flex gap-1">
                                       {l.hwid && (
-                                        <Button onClick={() => licenseAction(l.id, { hwid: null, activated_at: null, expires_at: null })} variant="ghost" size="sm" title="reset hwid (also resets expiry)">
-                                          <ShieldOff className="h-4 w-4 text-secondary" />
+                                        <Button onClick={() => licenseAction(l.id, { hwid: null })} variant="ghost" size="sm" title="reset hwid (expiry keeps running)">
+                                          <RotateCcw className="h-4 w-4 text-secondary" />
                                         </Button>
                                       )}
                                       {l.status === "active" ? (

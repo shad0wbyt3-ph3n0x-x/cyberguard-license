@@ -115,9 +115,9 @@ export default function Admin() {
   }
   async function resetHwid(l: LicRow) {
     if (!l.hwid) return toast.error("hwid_already_unbound");
-    if (!confirm(`reset hwid for ${l.license_key.slice(0, 16)}...? (also resets expiration clock)`)) return;
+    if (!confirm(`reset hwid for ${l.license_key.slice(0, 16)}...? (expiration clock keeps running from first bind)`)) return;
     const { error } = await supabase.from("licenses")
-      .update({ hwid: null, activated_at: null, expires_at: null })
+      .update({ hwid: null })
       .eq("id", l.id);
     if (error) return toast.error(error.message);
     toast.success("hwid_reset");
@@ -491,21 +491,12 @@ export default function Admin() {
                                   <div className="inline-flex gap-2">
                                     <Button
                                       onClick={() => grantRole(p.user_id, "admin")}
-                                      disabled={hasAdmin}
+                                      disabled={hasAdmin || hasSuper}
                                       size="sm" variant="outline"
                                       className="font-mono border-secondary/60 text-secondary hover:bg-secondary/10"
                                     >
                                       <Shield className="h-3.5 w-3.5 mr-1.5" />
-                                      {hasAdmin ? "is_admin" : "+ admin"}
-                                    </Button>
-                                    <Button
-                                      onClick={() => grantRole(p.user_id, "super_admin")}
-                                      disabled={hasSuper}
-                                      size="sm" variant="outline"
-                                      className="font-mono border-destructive/60 text-destructive hover:bg-destructive/10"
-                                    >
-                                      <Crown className="h-3.5 w-3.5 mr-1.5" />
-                                      {hasSuper ? "is_super" : "+ super_admin"}
+                                      {hasSuper ? "is_super" : hasAdmin ? "is_admin" : "+ admin"}
                                     </Button>
                                   </div>
                                 </td>
@@ -521,7 +512,7 @@ export default function Admin() {
 
               <div className="border border-secondary/40 bg-secondary/5 p-4 font-mono text-xs text-muted-foreground space-y-1">
                 <div className="text-secondary"><Shield className="inline h-3.5 w-3.5 mr-1" /> role_reference:</div>
-                <div>· <span className="text-destructive">super_admin</span> — full read + revoke + manage roles</div>
+                <div>· <span className="text-destructive">super_admin</span> — granted automatically to the first registered user (DB-level). Cannot be granted from this UI.</div>
                 <div>· <span className="text-secondary">admin</span> — read-only access to all accounts (cannot revoke or grant)</div>
                 <div className="text-muted-foreground/60 pt-1">// last super_admin cannot be revoked (safety lock)</div>
               </div>
