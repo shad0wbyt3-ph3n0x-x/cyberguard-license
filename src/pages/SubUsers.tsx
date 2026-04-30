@@ -99,7 +99,7 @@ export default function SubUsers() {
   }
 
   async function updateQuota(inv: Invite, field: string, value: number) {
-    const { error } = await supabase.from("sub_user_invites").update({ [field]: value }).eq("id", inv.id);
+    const { error } = await supabase.from("sub_user_invites").update({ [field]: value } as never).eq("id", inv.id);
     if (error) return toast.error(error.message);
     load();
   }

@@ -253,6 +253,11 @@ export default function Dashboard() {
                 <Crown className="h-3 w-3 mr-1" /> {limits.label}
               </Badge>
             </Link>
+            <Link to="/sub-users">
+              <Button variant="ghost" size="sm" className="font-mono">
+                <Crown className="h-4 w-4 mr-1" /> sub_users
+              </Button>
+            </Link>
             <Link to="/api-tester">
               <Button variant="ghost" size="sm" className="font-mono">
                 <Activity className="h-4 w-4 mr-1" /> api_tester

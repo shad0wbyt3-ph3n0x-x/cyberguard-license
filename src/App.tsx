@@ -9,6 +9,7 @@ import Dashboard from "./pages/Dashboard";
 import Pricing from "./pages/Pricing";
 import Admin from "./pages/Admin";
 import ApiTester from "./pages/ApiTester";
+import SubUsers from "./pages/SubUsers";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -26,6 +27,7 @@ const App = () => (
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/api-tester" element={<ApiTester />} />
+          <Route path="/sub-users" element={<SubUsers />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
