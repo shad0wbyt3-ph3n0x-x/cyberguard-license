@@ -478,8 +478,8 @@ export default function Dashboard() {
                                   <td className="p-3 text-right">
                                     <div className="inline-flex gap-1">
                                       {l.hwid && (
-                                        <Button onClick={() => licenseAction(l.id, { hwid: null, activated_at: null, expires_at: null })} variant="ghost" size="sm" title="reset hwid (also resets expiry)">
-                                          <ShieldOff className="h-4 w-4 text-secondary" />
+                                        <Button onClick={() => licenseAction(l.id, { hwid: null })} variant="ghost" size="sm" title="reset hwid (expiry keeps running)">
+                                          <RotateCcw className="h-4 w-4 text-secondary" />
                                         </Button>
                                       )}
                                       {l.status === "active" ? (

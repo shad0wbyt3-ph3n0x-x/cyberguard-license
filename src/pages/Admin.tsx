@@ -115,9 +115,9 @@ export default function Admin() {
   }
   async function resetHwid(l: LicRow) {
     if (!l.hwid) return toast.error("hwid_already_unbound");
-    if (!confirm(`reset hwid for ${l.license_key.slice(0, 16)}...? (also resets expiration clock)`)) return;
+    if (!confirm(`reset hwid for ${l.license_key.slice(0, 16)}...? (expiration clock keeps running from first bind)`)) return;
     const { error } = await supabase.from("licenses")
-      .update({ hwid: null, activated_at: null, expires_at: null })
+      .update({ hwid: null })
       .eq("id", l.id);
     if (error) return toast.error(error.message);
     toast.success("hwid_reset");
