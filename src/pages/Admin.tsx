@@ -512,7 +512,7 @@ export default function Admin() {
 
               <div className="border border-secondary/40 bg-secondary/5 p-4 font-mono text-xs text-muted-foreground space-y-1">
                 <div className="text-secondary"><Shield className="inline h-3.5 w-3.5 mr-1" /> role_reference:</div>
-                <div>· <span className="text-destructive">super_admin</span> — full read + revoke + manage roles</div>
+                <div>· <span className="text-destructive">super_admin</span> — granted automatically to the first registered user (DB-level). Cannot be granted from this UI.</div>
                 <div>· <span className="text-secondary">admin</span> — read-only access to all accounts (cannot revoke or grant)</div>
                 <div className="text-muted-foreground/60 pt-1">// last super_admin cannot be revoked (safety lock)</div>
               </div>
