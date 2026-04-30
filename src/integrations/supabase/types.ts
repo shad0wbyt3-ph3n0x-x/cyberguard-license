@@ -156,6 +156,7 @@ export type Database = {
           display_name: string | null
           email: string | null
           id: string
+          parent_user_id: string | null
           updated_at: string
           user_id: string
         }
@@ -164,6 +165,7 @@ export type Database = {
           display_name?: string | null
           email?: string | null
           id?: string
+          parent_user_id?: string | null
           updated_at?: string
           user_id: string
         }
@@ -172,8 +174,69 @@ export type Database = {
           display_name?: string | null
           email?: string | null
           id?: string
+          parent_user_id?: string | null
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      sub_user_invites: {
+        Row: {
+          child_user_id: string | null
+          created_at: string
+          email: string
+          id: string
+          parent_user_id: string
+          quota_3month: number
+          quota_day: number
+          quota_lifetime: number
+          quota_month: number
+          quota_week: number
+          status: string
+          updated_at: string
+          used_3month: number
+          used_day: number
+          used_lifetime: number
+          used_month: number
+          used_week: number
+        }
+        Insert: {
+          child_user_id?: string | null
+          created_at?: string
+          email: string
+          id?: string
+          parent_user_id: string
+          quota_3month?: number
+          quota_day?: number
+          quota_lifetime?: number
+          quota_month?: number
+          quota_week?: number
+          status?: string
+          updated_at?: string
+          used_3month?: number
+          used_day?: number
+          used_lifetime?: number
+          used_month?: number
+          used_week?: number
+        }
+        Update: {
+          child_user_id?: string | null
+          created_at?: string
+          email?: string
+          id?: string
+          parent_user_id?: string
+          quota_3month?: number
+          quota_day?: number
+          quota_lifetime?: number
+          quota_month?: number
+          quota_week?: number
+          status?: string
+          updated_at?: string
+          used_3month?: number
+          used_day?: number
+          used_lifetime?: number
+          used_month?: number
+          used_week?: number
         }
         Relationships: []
       }
@@ -286,6 +349,39 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      duration_bucket: { Args: { _days: number }; Returns: string }
+      generate_license: {
+        Args: {
+          _app_id: string
+          _customer_email: string
+          _duration_days: number
+          _license_key: string
+          _notes: string
+        }
+        Returns: {
+          activated_at: string | null
+          app_id: string
+          created_at: string
+          customer_email: string | null
+          duration_days: number | null
+          expires_at: string | null
+          hwid: string | null
+          id: string
+          last_validated_at: string | null
+          license_key: string
+          notes: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "licenses"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      get_parent_user: { Args: { _user_id: string }; Returns: string }
       has_staff_role: { Args: { _user_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
     }
