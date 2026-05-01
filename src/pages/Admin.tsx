@@ -9,9 +9,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import {
   Shield, ArrowLeft, Users, Boxes, Key as KeyIcon, Activity,
-  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X, RotateCcw,
+  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X, RotateCcw, Palette,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { THEMES, applyTheme, fetchActiveTheme, setActiveTheme, type ThemeName } from "@/lib/theme";
 
 type ProfileRow = { user_id: string; email: string | null; display_name: string | null; created_at: string };
 type SubRow = { user_id: string; tier: string; status: string; current_period_end: string | null };
@@ -33,6 +34,27 @@ export default function Admin() {
   const [q, setQ] = useState("");
   const [roleQ, setRoleQ] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [theme, setTheme] = useState<ThemeName>("sentinel");
+  const [savingTheme, setSavingTheme] = useState(false);
+
+  useEffect(() => { fetchActiveTheme().then(setTheme).catch(() => {}); }, []);
+
+  async function saveTheme(next: ThemeName) {
+    const prev = theme;
+    setTheme(next);
+    applyTheme(next); // optimistic local
+    setSavingTheme(true);
+    try {
+      await setActiveTheme(next);
+      toast.success(`theme set to ${next}`);
+    } catch (e: unknown) {
+      setTheme(prev);
+      applyTheme(prev);
+      toast.error(e instanceof Error ? e.message : "failed to save theme");
+    } finally {
+      setSavingTheme(false);
+    }
+  }
 
   useEffect(() => {
     if (loading) return;
@@ -222,6 +244,9 @@ export default function Admin() {
             </TabsTrigger>
             <TabsTrigger value="roles" className="font-mono data-[state=active]:bg-destructive data-[state=active]:text-destructive-foreground">
               <UserCog className="h-4 w-4 mr-2" /> roles ({roles.length})
+            </TabsTrigger>
+            <TabsTrigger value="settings" className="font-mono data-[state=active]:bg-secondary data-[state=active]:text-secondary-foreground">
+              <Palette className="h-4 w-4 mr-2" /> settings
             </TabsTrigger>
           </TabsList>
 
