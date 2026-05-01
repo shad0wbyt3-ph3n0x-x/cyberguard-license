@@ -20,9 +20,9 @@ export default function Header() {
           <a href="/#security" className="text-muted-foreground hover:text-primary transition-colors">
             ./security
           </a>
-          <a href="/#sdk" className="text-muted-foreground hover:text-primary transition-colors">
+          <Link to="/sdk" className="text-muted-foreground hover:text-primary transition-colors">
             ./sdk
-          </a>
+          </Link>
           <Link to="/pricing" className="text-muted-foreground hover:text-primary transition-colors">
             ./pricing
           </Link>
