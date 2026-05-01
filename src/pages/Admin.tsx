@@ -557,6 +557,62 @@ export default function Admin() {
               </div>
             </div>
           </TabsContent>
+
+          <TabsContent value="settings">
+            <div className="border border-border bg-card p-6 space-y-6">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <Palette className="h-4 w-4 text-secondary" />
+                  <h3 className="font-mono font-bold text-glow">site_theme</h3>
+                </div>
+                <p className="text-xs font-mono text-muted-foreground">
+                  // applies globally to every visitor in real-time, including the auth page
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {THEMES.map((t) => {
+                  const active = theme === t.value;
+                  return (
+                    <button
+                      key={t.value}
+                      type="button"
+                      disabled={savingTheme}
+                      onClick={() => saveTheme(t.value)}
+                      data-theme={t.value}
+                      className={`text-left border p-4 font-mono transition-all ${
+                        active
+                          ? "border-primary shadow-neon bg-[hsl(var(--card))]"
+                          : "border-border hover:border-primary/60 bg-[hsl(var(--card))]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-sm font-bold" style={{ color: "hsl(var(--primary))", textShadow: "var(--glow-text)" }}>
+                          {t.label.toLowerCase()}
+                        </span>
+                        {active && (
+                          <span className="text-[10px] uppercase tracking-widest px-2 py-0.5 border" style={{ color: "hsl(var(--primary))", borderColor: "hsl(var(--primary))" }}>
+                            active
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex gap-2 mb-3">
+                        <span className="h-6 w-6 rounded-sm border" style={{ background: "hsl(var(--primary))", borderColor: "hsl(var(--border))" }} />
+                        <span className="h-6 w-6 rounded-sm border" style={{ background: "hsl(var(--secondary))", borderColor: "hsl(var(--border))" }} />
+                        <span className="h-6 w-6 rounded-sm border" style={{ background: "hsl(var(--background))", borderColor: "hsl(var(--border))" }} />
+                        <span className="h-6 w-6 rounded-sm border" style={{ background: "hsl(var(--muted))", borderColor: "hsl(var(--border))" }} />
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">{t.description}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="text-[11px] font-mono text-muted-foreground border-t border-border/60 pt-3">
+                // change is broadcast via realtime — every open tab restyles within ~1s
+              </div>
+            </div>
+          </TabsContent>
         </Tabs>
 
         <div className="border border-secondary/40 bg-secondary/5 p-4 font-mono text-xs text-muted-foreground">
