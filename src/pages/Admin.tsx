@@ -9,9 +9,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import {
   Shield, ArrowLeft, Users, Boxes, Key as KeyIcon, Activity,
-  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X, RotateCcw,
+  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X, RotateCcw, Palette,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { THEMES, applyTheme, fetchActiveTheme, setActiveTheme, type ThemeName } from "@/lib/theme";
 
 type ProfileRow = { user_id: string; email: string | null; display_name: string | null; created_at: string };
 type SubRow = { user_id: string; tier: string; status: string; current_period_end: string | null };
@@ -33,6 +34,27 @@ export default function Admin() {
   const [q, setQ] = useState("");
   const [roleQ, setRoleQ] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [theme, setTheme] = useState<ThemeName>("sentinel");
+  const [savingTheme, setSavingTheme] = useState(false);
+
+  useEffect(() => { fetchActiveTheme().then(setTheme).catch(() => {}); }, []);
+
+  async function saveTheme(next: ThemeName) {
+    const prev = theme;
+    setTheme(next);
+    applyTheme(next); // optimistic local
+    setSavingTheme(true);
+    try {
+      await setActiveTheme(next);
+      toast.success(`theme set to ${next}`);
+    } catch (e: unknown) {
+      setTheme(prev);
+      applyTheme(prev);
+      toast.error(e instanceof Error ? e.message : "failed to save theme");
+    } finally {
+      setSavingTheme(false);
+    }
+  }
 
   useEffect(() => {
     if (loading) return;
@@ -222,6 +244,9 @@ export default function Admin() {
             </TabsTrigger>
             <TabsTrigger value="roles" className="font-mono data-[state=active]:bg-destructive data-[state=active]:text-destructive-foreground">
               <UserCog className="h-4 w-4 mr-2" /> roles ({roles.length})
+            </TabsTrigger>
+            <TabsTrigger value="settings" className="font-mono data-[state=active]:bg-secondary data-[state=active]:text-secondary-foreground">
+              <Palette className="h-4 w-4 mr-2" /> settings
             </TabsTrigger>
           </TabsList>
 
@@ -529,6 +554,62 @@ export default function Admin() {
                 <div>· <span className="text-destructive">super_admin</span> — full read + revoke + manage roles. First-ever user gets this automatically. Granting requires typing <span className="text-destructive">GRANT</span>.</div>
                 <div>· <span className="text-secondary">admin</span> — read-only access to all accounts (cannot revoke or grant)</div>
                 <div className="text-muted-foreground/60 pt-1">// last super_admin cannot be revoked (safety lock)</div>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="settings">
+            <div className="border border-border bg-card p-6 space-y-6">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <Palette className="h-4 w-4 text-secondary" />
+                  <h3 className="font-mono font-bold text-glow">site_theme</h3>
+                </div>
+                <p className="text-xs font-mono text-muted-foreground">
+                  // applies globally to every visitor in real-time, including the auth page
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {THEMES.map((t) => {
+                  const active = theme === t.value;
+                  return (
+                    <button
+                      key={t.value}
+                      type="button"
+                      disabled={savingTheme}
+                      onClick={() => saveTheme(t.value)}
+                      data-theme={t.value}
+                      className={`text-left border p-4 font-mono transition-all ${
+                        active
+                          ? "border-primary shadow-neon bg-[hsl(var(--card))]"
+                          : "border-border hover:border-primary/60 bg-[hsl(var(--card))]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-sm font-bold" style={{ color: "hsl(var(--primary))", textShadow: "var(--glow-text)" }}>
+                          {t.label.toLowerCase()}
+                        </span>
+                        {active && (
+                          <span className="text-[10px] uppercase tracking-widest px-2 py-0.5 border" style={{ color: "hsl(var(--primary))", borderColor: "hsl(var(--primary))" }}>
+                            active
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex gap-2 mb-3">
+                        <span className="h-6 w-6 rounded-sm border" style={{ background: "hsl(var(--primary))", borderColor: "hsl(var(--border))" }} />
+                        <span className="h-6 w-6 rounded-sm border" style={{ background: "hsl(var(--secondary))", borderColor: "hsl(var(--border))" }} />
+                        <span className="h-6 w-6 rounded-sm border" style={{ background: "hsl(var(--background))", borderColor: "hsl(var(--border))" }} />
+                        <span className="h-6 w-6 rounded-sm border" style={{ background: "hsl(var(--muted))", borderColor: "hsl(var(--border))" }} />
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">{t.description}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="text-[11px] font-mono text-muted-foreground border-t border-border/60 pt-3">
+                // change is broadcast via realtime — every open tab restyles within ~1s
               </div>
             </div>
           </TabsContent>
