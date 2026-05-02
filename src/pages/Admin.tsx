@@ -625,6 +625,10 @@ export default function Admin() {
               </div>
             </div>
           </TabsContent>
+
+          <TabsContent value="integrations">
+            <IntegrationsPanel isOwner={isOwner} />
+          </TabsContent>
         </Tabs>
 
         <div className="border border-secondary/40 bg-secondary/5 p-4 font-mono text-xs text-muted-foreground">
