@@ -9,10 +9,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import {
   Shield, ArrowLeft, Users, Boxes, Key as KeyIcon, Activity,
-  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X, RotateCcw, Palette,
+  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X, RotateCcw, Palette, Plug,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { THEMES, applyTheme, fetchActiveTheme, setActiveTheme, type ThemeName } from "@/lib/theme";
+import IntegrationsPanel from "@/components/IntegrationsPanel";
 
 type ProfileRow = { user_id: string; email: string | null; display_name: string | null; created_at: string };
 type SubRow = { user_id: string; tier: string; status: string; current_period_end: string | null };
