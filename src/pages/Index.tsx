@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Shield, Lock, Key, Activity, Cpu, Clock, Code2, ArrowRight, CheckCircle2 } from "lucide-react";
+import PhoenixHero from "@/components/PhoenixHero";
 
 const features = [
   { icon: Key, title: "license_keys", desc: "Generate cryptographically random keys with custom expiration windows. Revoke instantly." },
