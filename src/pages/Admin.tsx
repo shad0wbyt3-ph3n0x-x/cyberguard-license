@@ -255,6 +255,11 @@ export default function Admin() {
             <TabsTrigger value="settings" className="font-mono data-[state=active]:bg-secondary data-[state=active]:text-secondary-foreground">
               <Palette className="h-4 w-4 mr-2" /> settings
             </TabsTrigger>
+            {isOwner && (
+              <TabsTrigger value="integrations" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <Plug className="h-4 w-4 mr-2" /> integrations
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="users">
