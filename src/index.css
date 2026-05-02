@@ -186,3 +186,70 @@
 .animate-flicker { animation: flicker 4s infinite; }
 .animate-blink { animation: blink 1s step-end infinite; }
 .animate-pulse-glow { animation: pulse-glow 2.5s ease-in-out infinite; }
+
+/* ──────────────────────────────────────────────────────────
+   PHOENIX HERO ANIMATION
+   ────────────────────────────────────────────────────────── */
+.phoenix-svg { filter: drop-shadow(0 0 24px hsl(var(--primary) / 0.45)); }
+
+.phoenix-aura {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(40% 50% at 50% 55%, hsl(var(--secondary) / 0.22) 0%, transparent 60%),
+    radial-gradient(60% 70% at 50% 60%, hsl(var(--primary) / 0.18) 0%, transparent 70%);
+  filter: blur(8px);
+  animation: phoenix-aura-pulse 4.5s ease-in-out infinite;
+}
+
+@keyframes phoenix-aura-pulse {
+  0%, 100% { opacity: 0.85; transform: scale(1); }
+  50%      { opacity: 1;    transform: scale(1.04); }
+}
+
+.phoenix-body-sway {
+  transform-origin: 0 0;
+  animation: phoenix-sway 5.5s ease-in-out infinite;
+}
+@keyframes phoenix-sway {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50%      { transform: translateY(-10px) rotate(-1.2deg); }
+}
+
+/* Wings — origin near the body shoulder, fan opens & closes */
+.phoenix-wing-near-flap,
+.phoenix-wing-far-flap {
+  transform-origin: 0 0;
+  transform-box: fill-box;
+}
+.phoenix-wing-near-flap {
+  animation: phoenix-wing-flap 1.6s cubic-bezier(.45,.05,.55,.95) infinite;
+}
+.phoenix-wing-far-flap {
+  animation: phoenix-wing-flap 1.6s cubic-bezier(.45,.05,.55,.95) infinite;
+  animation-delay: -0.18s;
+}
+@keyframes phoenix-wing-flap {
+  0%   { transform: rotate(-8deg)  scaleY(1)    skewY(0deg); }
+  35%  { transform: rotate(-46deg) scaleY(0.78) skewY(-6deg); }
+  60%  { transform: rotate(8deg)   scaleY(1.04) skewY(2deg); }
+  100% { transform: rotate(-8deg)  scaleY(1)    skewY(0deg); }
+}
+
+/* Tail plumes drift like flames */
+.phoenix-tail-plume {
+  transform-origin: 0 0;
+  animation: phoenix-plume 3.2s ease-in-out infinite;
+}
+@keyframes phoenix-plume {
+  0%, 100% { transform: rotate(var(--rot, 0deg)) translateY(0) scaleY(1); opacity: 0.85; }
+  50%      { transform: rotate(var(--rot, 0deg)) translateY(-4px) scaleY(1.06); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phoenix-body-sway,
+  .phoenix-wing-near-flap,
+  .phoenix-wing-far-flap,
+  .phoenix-tail-plume,
+  .phoenix-aura { animation: none; }
+}
