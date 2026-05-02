@@ -2,7 +2,6 @@ import { Link } from "react-router-dom";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Shield, Lock, Key, Activity, Cpu, Clock, Code2, ArrowRight, CheckCircle2 } from "lucide-react";
-import PhoenixHero from "@/components/PhoenixHero";
 
 const features = [
   { icon: Key, title: "license_keys", desc: "Generate cryptographically random keys with custom expiration windows. Revoke instantly." },
@@ -89,15 +88,8 @@ export default function Index() {
       <Header />
 
       {/* Hero */}
-      <section className="relative bg-hero overflow-hidden">
-        {/* Phoenix sits behind the copy on the right side; full-bleed on mobile */}
-        <div className="absolute inset-0 md:left-1/3 lg:left-1/2 opacity-80 md:opacity-100">
-          <PhoenixHero />
-        </div>
-        {/* Soft fade so text on the left stays readable on mobile */}
-        <div className="absolute inset-y-0 left-0 w-full md:w-2/3 bg-gradient-to-r from-background via-background/85 md:via-background/70 to-transparent pointer-events-none" />
-
-        <div className="container py-24 md:py-32 relative z-10">
+      <section className="relative bg-hero">
+        <div className="container py-24 md:py-32">
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 border border-primary/40 bg-primary/5 text-primary text-xs font-mono mb-8 animate-flicker">
               <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
