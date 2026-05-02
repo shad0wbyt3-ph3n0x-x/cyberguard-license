@@ -9,10 +9,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import {
   Shield, ArrowLeft, Users, Boxes, Key as KeyIcon, Activity,
-  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X, RotateCcw, Palette,
+  Search, ShieldOff, RefreshCw, Crown, UserCog, Plus, X, RotateCcw, Palette, Plug,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { THEMES, applyTheme, fetchActiveTheme, setActiveTheme, type ThemeName } from "@/lib/theme";
+import IntegrationsPanel from "@/components/IntegrationsPanel";
 
 type ProfileRow = { user_id: string; email: string | null; display_name: string | null; created_at: string };
 type SubRow = { user_id: string; tier: string; status: string; current_period_end: string | null };
@@ -36,6 +37,12 @@ export default function Admin() {
   const [refreshing, setRefreshing] = useState(false);
   const [theme, setTheme] = useState<ThemeName>("sentinel");
   const [savingTheme, setSavingTheme] = useState(false);
+
+  // Owner = the very first super_admin (sorted by created_at). Only owner manages payment integrations.
+  const ownerId = roles
+    .filter((r) => r.role === "super_admin")
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))[0]?.user_id;
+  const isOwner = !!user && !!ownerId && user.id === ownerId;
 
   useEffect(() => { fetchActiveTheme().then(setTheme).catch(() => {}); }, []);
 
@@ -248,6 +255,11 @@ export default function Admin() {
             <TabsTrigger value="settings" className="font-mono data-[state=active]:bg-secondary data-[state=active]:text-secondary-foreground">
               <Palette className="h-4 w-4 mr-2" /> settings
             </TabsTrigger>
+            {isOwner && (
+              <TabsTrigger value="integrations" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <Plug className="h-4 w-4 mr-2" /> integrations
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="users">
@@ -612,6 +624,10 @@ export default function Admin() {
                 // change is broadcast via realtime — every open tab restyles within ~1s
               </div>
             </div>
+          </TabsContent>
+
+          <TabsContent value="integrations">
+            <IntegrationsPanel isOwner={isOwner} />
           </TabsContent>
         </Tabs>
 
