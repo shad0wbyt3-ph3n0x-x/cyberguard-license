@@ -38,6 +38,12 @@ export default function Admin() {
   const [theme, setTheme] = useState<ThemeName>("sentinel");
   const [savingTheme, setSavingTheme] = useState(false);
 
+  // Owner = the very first super_admin (sorted by created_at). Only owner manages payment integrations.
+  const ownerId = roles
+    .filter((r) => r.role === "super_admin")
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))[0]?.user_id;
+  const isOwner = !!user && !!ownerId && user.id === ownerId;
+
   useEffect(() => { fetchActiveTheme().then(setTheme).catch(() => {}); }, []);
 
   async function saveTheme(next: ThemeName) {
