@@ -64,12 +64,6 @@ type Log = {
   created_at: string;
 };
 
-function genKey() {
-  const bytes = new Uint8Array(20);
-  crypto.getRandomValues(bytes);
-  const hex = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
-  return `STNL-${hex.slice(0, 5)}-${hex.slice(5, 10)}-${hex.slice(10, 15)}-${hex.slice(15, 20)}-${hex.slice(20, 25)}-${hex.slice(25, 30)}-${hex.slice(30, 40)}`;
-}
 
 export default function Dashboard() {
   const nav = useNavigate();
