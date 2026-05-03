@@ -34,6 +34,17 @@ export function useAuth() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  // Live-update subscription tier and role for the current user
+  useEffect(() => {
+    if (!user) return;
+    const ch = supabase
+      .channel(`me_${user.id}`)
+      .on("postgres_changes" as never, { event: "*", schema: "public", table: "subscriptions", filter: `user_id=eq.${user.id}` }, () => loadProfile(user.id))
+      .on("postgres_changes" as never, { event: "*", schema: "public", table: "user_roles", filter: `user_id=eq.${user.id}` }, () => loadProfile(user.id))
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [user]);
+
   async function loadProfile(userId: string) {
     const [subRes, roleRes] = await Promise.all([
       supabase.from("subscriptions").select("tier, status, current_period_end, cancel_at_period_end").eq("user_id", userId).maybeSingle(),

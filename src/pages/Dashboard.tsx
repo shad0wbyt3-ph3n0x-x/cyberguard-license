@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import SecretRevealDialog from "@/components/SecretRevealDialog";
+import { useRealtime } from "@/hooks/useRealtime";
 
 type App = {
   id: string;
@@ -92,6 +93,15 @@ export default function Dashboard() {
   useEffect(() => { if (!loading && !user) nav("/auth"); }, [user, loading, nav]);
   useEffect(() => { if (user) loadApps(); }, [user]);
   useEffect(() => { if (selectedAppId) loadAppData(selectedAppId); }, [selectedAppId]);
+
+  // Live auto-update: any change to apps/licenses/logs refreshes silently
+  useRealtime("dashboard_apps", ["apps"], () => loadApps(), !!user);
+  useRealtime(
+    `dashboard_app_${selectedAppId ?? "none"}`,
+    ["licenses", "validation_logs"],
+    () => { if (selectedAppId) loadAppData(selectedAppId); },
+    !!selectedAppId,
+  );
 
   const tier = subscription?.tier ?? "free";
   const limits = TIER_LIMITS[tier];
