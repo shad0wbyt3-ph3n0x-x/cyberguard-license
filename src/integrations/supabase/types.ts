@@ -42,6 +42,8 @@ export type Database = {
           description: string | null
           hmac_secret_enc: string
           id: string
+          key_mask: string
+          key_prefix: string
           name: string
           secret_set_at: string
           secret_version: number
@@ -55,6 +57,8 @@ export type Database = {
           description?: string | null
           hmac_secret_enc: string
           id?: string
+          key_mask?: string
+          key_prefix?: string
           name: string
           secret_set_at?: string
           secret_version?: number
@@ -68,6 +72,8 @@ export type Database = {
           description?: string | null
           hmac_secret_enc?: string
           id?: string
+          key_mask?: string
+          key_prefix?: string
           name?: string
           secret_set_at?: string
           secret_version?: number
