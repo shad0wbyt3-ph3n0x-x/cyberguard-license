@@ -169,6 +169,31 @@ export default function Dashboard() {
     setSecretReveal({ secret: data.hmac_secret, apiKeyId: app.api_key_id, title: `secret_rotated // ${app.name}` });
   }
 
+  function openKeyFormat(app: App) {
+    setEditPrefix(app.key_prefix ?? DEFAULT_PREFIX);
+    setEditMask(app.key_mask ?? DEFAULT_MASK);
+    setPreviewSample(previewKey(app.key_prefix ?? DEFAULT_PREFIX, app.key_mask ?? DEFAULT_MASK));
+    setKeyFormatOpen(true);
+  }
+
+  async function saveKeyFormat(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedAppId) return;
+    const pErr = validatePrefix(editPrefix);
+    const mErr = validateMask(editMask);
+    if (pErr) return toast.error(pErr);
+    if (mErr) return toast.error(mErr);
+    setSavingFormat(true);
+    const { error } = await supabase.from("apps")
+      .update({ key_prefix: editPrefix.trim(), key_mask: editMask })
+      .eq("id", selectedAppId);
+    setSavingFormat(false);
+    if (error) return toast.error(error.message);
+    toast.success("key_format_saved");
+    setKeyFormatOpen(false);
+    loadApps();
+  }
+
   async function toggleAppStatus(app: App) {
     const next = app.status === "active" ? "revoked" : "active";
     const { error } = await supabase.from("apps").update({ status: next }).eq("id", app.id);
