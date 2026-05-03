@@ -15,11 +15,15 @@ import {
 import { toast } from "sonner";
 import {
   Shield, LogOut, Plus, Copy, Trash2, Activity, Key as KeyIcon,
-  RefreshCw, ShieldOff, Boxes, Crown, ChevronRight, Settings, RotateCcw,
+  RefreshCw, ShieldOff, Boxes, Crown, ChevronRight, Settings, RotateCcw, Wand2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import SecretRevealDialog from "@/components/SecretRevealDialog";
 import { useRealtime } from "@/hooks/useRealtime";
+import {
+  DEFAULT_MASK, DEFAULT_PREFIX, MAX_MASK, MAX_PREFIX,
+  generateKey, previewKey, validateMask, validatePrefix,
+} from "@/lib/keyFormat";
 
 type App = {
   id: string;
@@ -30,6 +34,8 @@ type App = {
   secret_version: number;
   secret_set_at: string;
   created_at: string;
+  key_prefix: string;
+  key_mask: string;
 };
 
 type License = {
@@ -58,12 +64,6 @@ type Log = {
   created_at: string;
 };
 
-function genKey() {
-  const bytes = new Uint8Array(20);
-  crypto.getRandomValues(bytes);
-  const hex = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
-  return `STNL-${hex.slice(0, 5)}-${hex.slice(5, 10)}-${hex.slice(10, 15)}-${hex.slice(15, 20)}-${hex.slice(20, 25)}-${hex.slice(25, 30)}-${hex.slice(30, 40)}`;
-}
 
 export default function Dashboard() {
   const nav = useNavigate();
@@ -73,6 +73,13 @@ export default function Dashboard() {
   const [licenses, setLicenses] = useState<License[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+
+  // key-format dialog
+  const [keyFormatOpen, setKeyFormatOpen] = useState(false);
+  const [editPrefix, setEditPrefix] = useState(DEFAULT_PREFIX);
+  const [editMask, setEditMask] = useState(DEFAULT_MASK);
+  const [savingFormat, setSavingFormat] = useState(false);
+  const [previewSample, setPreviewSample] = useState("");
 
   // dialogs
   const [appDialogOpen, setAppDialogOpen] = useState(false);
@@ -162,6 +169,31 @@ export default function Dashboard() {
     setSecretReveal({ secret: data.hmac_secret, apiKeyId: app.api_key_id, title: `secret_rotated // ${app.name}` });
   }
 
+  function openKeyFormat(app: App) {
+    setEditPrefix(app.key_prefix ?? DEFAULT_PREFIX);
+    setEditMask(app.key_mask ?? DEFAULT_MASK);
+    setPreviewSample(previewKey(app.key_prefix ?? DEFAULT_PREFIX, app.key_mask ?? DEFAULT_MASK));
+    setKeyFormatOpen(true);
+  }
+
+  async function saveKeyFormat(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedAppId) return;
+    const pErr = validatePrefix(editPrefix);
+    const mErr = validateMask(editMask);
+    if (pErr) return toast.error(pErr);
+    if (mErr) return toast.error(mErr);
+    setSavingFormat(true);
+    const { error } = await supabase.from("apps")
+      .update({ key_prefix: editPrefix.trim(), key_mask: editMask })
+      .eq("id", selectedAppId);
+    setSavingFormat(false);
+    if (error) return toast.error(error.message);
+    toast.success("key_format_saved");
+    setKeyFormatOpen(false);
+    loadApps();
+  }
+
   async function toggleAppStatus(app: App) {
     const next = app.status === "active" ? "revoked" : "active";
     const { error } = await supabase.from("apps").update({ status: next }).eq("id", app.id);
@@ -187,9 +219,12 @@ export default function Dashboard() {
       return;
     }
     const dur = days && Number(days) > 0 ? Number(days) : 0; // 0 = lifetime
+    const app = apps.find((a) => a.id === selectedAppId);
+    const prefix = app?.key_prefix ?? DEFAULT_PREFIX;
+    const mask = app?.key_mask ?? DEFAULT_MASK;
     const { error } = await supabase.rpc("generate_license", {
       _app_id: selectedAppId,
-      _license_key: genKey(),
+      _license_key: generateKey(prefix, mask),
       _customer_email: customerEmail || null,
       _notes: licNotes || null,
       _duration_days: dur,
@@ -240,6 +275,58 @@ export default function Dashboard() {
         apiKeyId={secretReveal?.apiKeyId ?? null}
         title={secretReveal?.title ?? ""}
       />
+
+      <Dialog open={keyFormatOpen} onOpenChange={setKeyFormatOpen}>
+        <DialogContent className="bg-card border-border max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-mono">// configure_key_format</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={saveKeyFormat} className="space-y-4">
+            <div>
+              <Label className="font-mono text-xs">$ prefix (max {MAX_PREFIX} chars, A-Z 0-9 _)</Label>
+              <Input
+                value={editPrefix}
+                onChange={(e) => { setEditPrefix(e.target.value); setPreviewSample(previewKey(e.target.value, editMask)); }}
+                maxLength={MAX_PREFIX}
+                className="font-mono mt-1"
+                placeholder={DEFAULT_PREFIX}
+              />
+            </div>
+            <div>
+              <Label className="font-mono text-xs">$ mask (max {MAX_MASK} chars)</Label>
+              <Input
+                value={editMask}
+                onChange={(e) => { setEditMask(e.target.value); setPreviewSample(previewKey(editPrefix, e.target.value)); }}
+                maxLength={MAX_MASK}
+                className="font-mono mt-1"
+                placeholder={DEFAULT_MASK}
+              />
+              <div className="text-[10px] font-mono text-muted-foreground mt-2 space-y-0.5">
+                <div>// X = random hex (0-9 A-F)</div>
+                <div>// N = random digit · A = random letter · * = random alphanumeric</div>
+                <div>// any other char (e.g. - / _) is kept literally</div>
+              </div>
+            </div>
+            <div className="border border-border bg-muted/20 p-3 font-mono text-xs">
+              <div className="text-muted-foreground mb-1">// preview</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-primary text-glow break-all">{previewSample || previewKey(editPrefix, editMask)}</span>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setPreviewSample(previewKey(editPrefix, editMask))}>
+                  <RefreshCw className="h-3 w-3" />
+                </Button>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" className="font-mono" onClick={() => { setEditPrefix(DEFAULT_PREFIX); setEditMask(DEFAULT_MASK); setPreviewSample(previewKey(DEFAULT_PREFIX, DEFAULT_MASK)); }}>
+                reset_default
+              </Button>
+              <Button type="submit" className="font-mono shadow-neon" disabled={savingFormat}>
+                {savingFormat ? "saving..." : "commit"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <header className="border-b border-border/60 backdrop-blur-sm bg-background/70 sticky top-0 z-40">
         <div className="container flex h-16 items-center justify-between">
@@ -388,6 +475,9 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => openKeyFormat(selectedApp)} className="font-mono">
+                      <Wand2 className="h-3.5 w-3.5 mr-1.5" /> key_format
+                    </Button>
                     <Button size="sm" variant="outline" onClick={() => rotateSecret(selectedApp)} className="font-mono">
                       <RotateCcw className="h-3.5 w-3.5 mr-1.5" /> rotate_secret
                     </Button>
