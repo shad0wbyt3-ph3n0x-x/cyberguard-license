@@ -23,14 +23,11 @@ export function useRealtime(
       timer = setTimeout(() => cbRef.current(), 250);
     };
 
-    let channel = supabase.channel(channelName);
+    let channel = supabase.channel(channelName) as ReturnType<typeof supabase.channel>;
     for (const table of tables) {
-      channel = channel.on(
-        // @ts-expect-error - postgres_changes is supported at runtime
-        "postgres_changes",
-        { event: "*", schema: "public", table },
-        trigger,
-      );
+      channel = (channel as unknown as {
+        on: (e: string, f: Record<string, string>, cb: () => void) => typeof channel;
+      }).on("postgres_changes", { event: "*", schema: "public", table }, trigger);
     }
     channel.subscribe();
 
