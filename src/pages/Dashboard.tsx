@@ -423,6 +423,9 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => openKeyFormat(selectedApp)} className="font-mono">
+                      <Wand2 className="h-3.5 w-3.5 mr-1.5" /> key_format
+                    </Button>
                     <Button size="sm" variant="outline" onClick={() => rotateSecret(selectedApp)} className="font-mono">
                       <RotateCcw className="h-3.5 w-3.5 mr-1.5" /> rotate_secret
                     </Button>
