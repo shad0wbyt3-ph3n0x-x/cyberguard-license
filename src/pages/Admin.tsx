@@ -14,6 +14,7 @@ import {
 import { Link } from "react-router-dom";
 import { THEMES, applyTheme, fetchActiveTheme, setActiveTheme, type ThemeName } from "@/lib/theme";
 import IntegrationsPanel from "@/components/IntegrationsPanel";
+import { useRealtime } from "@/hooks/useRealtime";
 
 type ProfileRow = { user_id: string; email: string | null; display_name: string | null; created_at: string };
 type SubRow = { user_id: string; tier: string; status: string; current_period_end: string | null };
@@ -69,6 +70,14 @@ export default function Admin() {
     if (!isSuperAdmin) { nav("/dashboard"); return; }
     loadAll();
   }, [user, isSuperAdmin, loading, nav]);
+
+  // Live auto-update across every admin tab
+  useRealtime(
+    "admin_all",
+    ["profiles", "subscriptions", "apps", "licenses", "validation_logs", "user_roles", "integration_credentials"],
+    () => loadAll(),
+    !!isSuperAdmin,
+  );
 
   async function loadAll() {
     setRefreshing(true);

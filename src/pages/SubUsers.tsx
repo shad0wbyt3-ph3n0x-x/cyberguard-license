@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { ArrowLeft, Plus, Trash2, Users, RefreshCw, Mail, Crown } from "lucide-react";
+import { useRealtime } from "@/hooks/useRealtime";
 
 type Invite = {
   id: string;
@@ -55,6 +56,8 @@ export default function SubUsers() {
     if (!user) { nav("/auth"); return; }
     load();
   }, [user, loading, nav]);
+
+  useRealtime("sub_user_invites_live", ["sub_user_invites"], () => load(), !!user);
 
   async function load() {
     setRefreshing(true);
