@@ -276,6 +276,58 @@ export default function Dashboard() {
         title={secretReveal?.title ?? ""}
       />
 
+      <Dialog open={keyFormatOpen} onOpenChange={setKeyFormatOpen}>
+        <DialogContent className="bg-card border-border max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-mono">// configure_key_format</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={saveKeyFormat} className="space-y-4">
+            <div>
+              <Label className="font-mono text-xs">$ prefix (max {MAX_PREFIX} chars, A-Z 0-9 _)</Label>
+              <Input
+                value={editPrefix}
+                onChange={(e) => { setEditPrefix(e.target.value); setPreviewSample(previewKey(e.target.value, editMask)); }}
+                maxLength={MAX_PREFIX}
+                className="font-mono mt-1"
+                placeholder={DEFAULT_PREFIX}
+              />
+            </div>
+            <div>
+              <Label className="font-mono text-xs">$ mask (max {MAX_MASK} chars)</Label>
+              <Input
+                value={editMask}
+                onChange={(e) => { setEditMask(e.target.value); setPreviewSample(previewKey(editPrefix, e.target.value)); }}
+                maxLength={MAX_MASK}
+                className="font-mono mt-1"
+                placeholder={DEFAULT_MASK}
+              />
+              <div className="text-[10px] font-mono text-muted-foreground mt-2 space-y-0.5">
+                <div>// X = random hex (0-9 A-F)</div>
+                <div>// N = random digit · A = random letter · * = random alphanumeric</div>
+                <div>// any other char (e.g. - / _) is kept literally</div>
+              </div>
+            </div>
+            <div className="border border-border bg-muted/20 p-3 font-mono text-xs">
+              <div className="text-muted-foreground mb-1">// preview</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-primary text-glow break-all">{previewSample || previewKey(editPrefix, editMask)}</span>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setPreviewSample(previewKey(editPrefix, editMask))}>
+                  <RefreshCw className="h-3 w-3" />
+                </Button>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" className="font-mono" onClick={() => { setEditPrefix(DEFAULT_PREFIX); setEditMask(DEFAULT_MASK); setPreviewSample(previewKey(DEFAULT_PREFIX, DEFAULT_MASK)); }}>
+                reset_default
+              </Button>
+              <Button type="submit" className="font-mono shadow-neon" disabled={savingFormat}>
+                {savingFormat ? "saving..." : "commit"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <header className="border-b border-border/60 backdrop-blur-sm bg-background/70 sticky top-0 z-40">
         <div className="container flex h-16 items-center justify-between">
           <div className="flex items-center gap-3">
