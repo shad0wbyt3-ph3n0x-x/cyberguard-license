@@ -15,11 +15,15 @@ import {
 import { toast } from "sonner";
 import {
   Shield, LogOut, Plus, Copy, Trash2, Activity, Key as KeyIcon,
-  RefreshCw, ShieldOff, Boxes, Crown, ChevronRight, Settings, RotateCcw,
+  RefreshCw, ShieldOff, Boxes, Crown, ChevronRight, Settings, RotateCcw, Wand2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import SecretRevealDialog from "@/components/SecretRevealDialog";
 import { useRealtime } from "@/hooks/useRealtime";
+import {
+  DEFAULT_MASK, DEFAULT_PREFIX, MAX_MASK, MAX_PREFIX,
+  generateKey, previewKey, validateMask, validatePrefix,
+} from "@/lib/keyFormat";
 
 type App = {
   id: string;
@@ -30,6 +34,8 @@ type App = {
   secret_version: number;
   secret_set_at: string;
   created_at: string;
+  key_prefix: string;
+  key_mask: string;
 };
 
 type License = {
@@ -73,6 +79,13 @@ export default function Dashboard() {
   const [licenses, setLicenses] = useState<License[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+
+  // key-format dialog
+  const [keyFormatOpen, setKeyFormatOpen] = useState(false);
+  const [editPrefix, setEditPrefix] = useState(DEFAULT_PREFIX);
+  const [editMask, setEditMask] = useState(DEFAULT_MASK);
+  const [savingFormat, setSavingFormat] = useState(false);
+  const [previewSample, setPreviewSample] = useState("");
 
   // dialogs
   const [appDialogOpen, setAppDialogOpen] = useState(false);
