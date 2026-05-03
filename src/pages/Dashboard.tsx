@@ -194,9 +194,12 @@ export default function Dashboard() {
       return;
     }
     const dur = days && Number(days) > 0 ? Number(days) : 0; // 0 = lifetime
+    const app = apps.find((a) => a.id === selectedAppId);
+    const prefix = app?.key_prefix ?? DEFAULT_PREFIX;
+    const mask = app?.key_mask ?? DEFAULT_MASK;
     const { error } = await supabase.rpc("generate_license", {
       _app_id: selectedAppId,
-      _license_key: genKey(),
+      _license_key: generateKey(prefix, mask),
       _customer_email: customerEmail || null,
       _notes: licNotes || null,
       _duration_days: dur,
