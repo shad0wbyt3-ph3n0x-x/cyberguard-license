@@ -5,7 +5,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import {
   corsHeaders, hmacHex, timingSafeEqual, decryptSecret, unpackSecretBytea,
-  randHex, sha256Hex, getClientIp, getCountry, fingerprintHash, runProxyHeuristics,
+  randHex, getClientIp, getCountry, fingerprintHash, runProxyHeuristics,
+  readJsonStrict, isHex, isToken, isLicenseKey, isShortStr, rateLimit,
 } from "../_shared/security.ts";
 
 const MASTER_KEY = Deno.env.get("LICENSE_HMAC_SECRET")!;
@@ -55,10 +56,28 @@ Deno.serve(async (req) => {
   };
 
   try {
-    const { api_key_id, license_key, hwid, nonce, timestamp, signature } = await req.json();
+    // Per-IP rate limit (60 req / 60 sec) before parsing — cheap DoS shield
+    if (!(await rateLimit(supabase, `vl:ip:${ip}`, 60, 60))) {
+      return respond(429, { valid: false, error: "rate_limited" }, null, null);
+    }
 
-    if (!api_key_id || !license_key || !hwid || !nonce || !timestamp || !signature) {
+    const body = await readJsonStrict(req) as Record<string, unknown>;
+    const { api_key_id, license_key, hwid, nonce, timestamp, signature, sub_app } = body ?? {};
+
+    if (!isToken(api_key_id, 128) || !isLicenseKey(license_key) || !isToken(hwid, 256)
+      || !isHex(nonce, 16, 128) || !isHex(signature, 32, 128)) {
       return respond(400, { valid: false, error: "missing_fields" }, null, null);
+    }
+    if (typeof timestamp !== "number" && typeof timestamp !== "string") {
+      return respond(400, { valid: false, error: "missing_fields" }, null, null);
+    }
+    if (sub_app !== undefined && sub_app !== null && !isShortStr(sub_app, 64)) {
+      return respond(400, { valid: false, error: "bad_sub_app" }, null, null);
+    }
+
+    // Per-key rate limit (30 req / 60 sec)
+    if (!(await rateLimit(supabase, `vl:key:${license_key}`, 30, 60))) {
+      return respond(429, { valid: false, error: "rate_limited" }, null, null);
     }
 
     const { data: app } = await supabase
