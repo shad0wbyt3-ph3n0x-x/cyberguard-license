@@ -31,6 +31,7 @@ export default function ApiTester() {
   const [secret, setSecret] = useState("");
   const [licenseKey, setLicenseKey] = useState("");
   const [hwid, setHwid] = useState("TEST-HWID-001");
+  const [subApp, setSubApp] = useState("");
   const [busy, setBusy] = useState(false);
   const [request, setRequest] = useState("");
   const [response, setResponse] = useState("");
@@ -45,9 +46,9 @@ export default function ApiTester() {
   async function buildBody() {
     const nonce = randomHex(16);
     const timestamp = Math.floor(Date.now() / 1000);
-    const sigInput = `${apiKeyId}|${licenseKey}|${hwid}|${nonce}|${timestamp}`;
+    const sigInput = `${apiKeyId}|${licenseKey}|${hwid}|${subApp}|${nonce}|${timestamp}`;
     const signature = await hmacHex(secret, sigInput);
-    return { api_key_id: apiKeyId, license_key: licenseKey, hwid, nonce, timestamp, signature };
+    return { api_key_id: apiKeyId, license_key: licenseKey, hwid, sub_app: subApp || undefined, nonce, timestamp, signature };
   }
 
   async function send() {
@@ -168,6 +169,11 @@ export default function ApiTester() {
             <Input value={hwid} onChange={(e) => setHwid(e.target.value)} className="font-mono" />
           </div>
 
+          <div className="space-y-1">
+            <Label className="font-mono text-xs">sub_app (optional — required only if app has sub_apps defined)</Label>
+            <Input value={subApp} onChange={(e) => setSubApp(e.target.value)} placeholder="loader" className="font-mono" />
+          </div>
+
           <div className="flex gap-2 pt-2 flex-wrap">
             <Button onClick={preview} variant="outline" className="font-mono" disabled={busy}>
               <Wand2 className="h-4 w-4 mr-1" /> preview_body
@@ -190,7 +196,7 @@ export default function ApiTester() {
           )}
 
           <div className="text-xs font-mono text-muted-foreground pt-2 border-t border-border space-y-1">
-            <div>// validate sig = HMAC_SHA256(secret, "api_key_id|license_key|hwid|nonce|timestamp")</div>
+            <div>// validate sig = HMAC_SHA256(secret, "api_key_id|license_key|hwid|sub_app|nonce|timestamp")</div>
             <div>// heartbeat sig = HMAC_SHA256(rotating_key, "session_token|nonce|timestamp")</div>
             <div>// session: 15min TTL, key rotates every request, IP+UA+country bound</div>
             <div>// hard-blocks on: datacenter/Tor IP, IP/UA/country change, replay, bad sig</div>
