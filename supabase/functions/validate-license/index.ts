@@ -112,8 +112,9 @@ Deno.serve(async (req) => {
       return respond(401, { valid: false, error: "stale_timestamp" }, nonce, secret);
     }
 
-    // 2. HMAC verification
-    const expected = await hmacHex(secret, `${api_key_id}|${license_key}|${hwid}|${nonce}|${timestamp}`);
+    // 2. HMAC verification — sub_app (or empty) is part of the signed payload
+    const subAppStr = (sub_app ?? "") as string;
+    const expected = await hmacHex(secret, `${api_key_id}|${license_key}|${hwid}|${subAppStr}|${nonce}|${timestamp}`);
     if (!timingSafeEqual(expected, String(signature).toLowerCase())) {
       await log(app.id, app.user_id, license_key, hwid, false, "bad_signature");
       return respond(401, { valid: false, error: "bad_signature" }, null, null);
@@ -186,8 +187,36 @@ Deno.serve(async (req) => {
       await supabase.from("licenses").update({ last_validated_at: new Date().toISOString() }).eq("id", lic.id);
     }
 
+    // 7b. Sub-app verification — only enforced if app has any sub-apps defined
+    const { data: subApps } = await supabase
+      .from("sub_apps").select("id, slug, status").eq("app_id", app.id);
+    let resolvedSubAppId: string | null = null;
+    if (subApps && subApps.length > 0) {
+      if (!subAppStr) {
+        await log(app.id, app.user_id, license_key, hwid, false, "sub_app_required");
+        return respond(400, { valid: false, error: "sub_app_required" }, nonce, secret);
+      }
+      const match = subApps.find((s: { slug: string; status: string }) =>
+        s.slug.toLowerCase() === subAppStr.toLowerCase() && s.status === "active");
+      if (!match) {
+        await log(app.id, app.user_id, license_key, hwid, false, "unknown_sub_app");
+        return respond(404, { valid: false, error: "unknown_sub_app" }, nonce, secret);
+      }
+      resolvedSubAppId = (match as { id: string }).id;
+
+      // license-level binding (if license has any links, must include this sub_app)
+      const { data: links } = await supabase
+        .from("license_sub_apps").select("sub_app_id").eq("license_id", lic.id);
+      if (links && links.length > 0) {
+        const allowed = (links as { sub_app_id: string }[]).some((l) => l.sub_app_id === resolvedSubAppId);
+        if (!allowed) {
+          await log(app.id, app.user_id, license_key, hwid, false, "sub_app_not_allowed");
+          return respond(403, { valid: false, error: "sub_app_not_allowed" }, nonce, secret);
+        }
+      }
+    }
+
     // 8. Issue session token + initial rotating signing key
-    //    Revoke any prior sessions for this license+hwid (single live session per device).
     await supabase.from("license_sessions").update({ revoked: true, revoked_reason: "superseded" })
       .eq("license_id", lic.id).eq("hwid", hwid).eq("revoked", false);
 
@@ -204,6 +233,7 @@ Deno.serve(async (req) => {
       bound_ip: ip,
       bound_country: country,
       bound_ua_hash: fpHash,
+      bound_sub_app: subAppStr || null,
       expires_at: expiresAt,
     });
 
@@ -211,6 +241,7 @@ Deno.serve(async (req) => {
     return respond(200, {
       valid: true,
       expires_at: lic.expires_at,
+      sub_app: subAppStr || null,
       session_token,
       next_signing_key: signing_key,
       session_expires_at: expiresAt,
