@@ -145,6 +145,7 @@ export type Database = {
           app_id: string
           bound_country: string | null
           bound_ip: string
+          bound_sub_app: string | null
           bound_ua_hash: string
           created_at: string
           current_signing_key: string
@@ -163,6 +164,7 @@ export type Database = {
           app_id: string
           bound_country?: string | null
           bound_ip: string
+          bound_sub_app?: string | null
           bound_ua_hash: string
           created_at?: string
           current_signing_key: string
@@ -181,6 +183,7 @@ export type Database = {
           app_id?: string
           bound_country?: string | null
           bound_ip?: string
+          bound_sub_app?: string | null
           bound_ua_hash?: string
           created_at?: string
           current_signing_key?: string
@@ -196,6 +199,39 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      license_sub_apps: {
+        Row: {
+          created_at: string
+          license_id: string
+          sub_app_id: string
+        }
+        Insert: {
+          created_at?: string
+          license_id: string
+          sub_app_id: string
+        }
+        Update: {
+          created_at?: string
+          license_id?: string
+          sub_app_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "license_sub_apps_license_id_fkey"
+            columns: ["license_id"]
+            isOneToOne: false
+            referencedRelation: "licenses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "license_sub_apps_sub_app_id_fkey"
+            columns: ["sub_app_id"]
+            isOneToOne: false
+            referencedRelation: "sub_apps"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       licenses: {
         Row: {
@@ -320,6 +356,68 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      rate_limits: {
+        Row: {
+          count: number
+          key: string
+          window_start: string
+        }
+        Insert: {
+          count?: number
+          key: string
+          window_start?: string
+        }
+        Update: {
+          count?: number
+          key?: string
+          window_start?: string
+        }
+        Relationships: []
+      }
+      sub_apps: {
+        Row: {
+          app_id: string
+          created_at: string
+          description: string | null
+          id: string
+          name: string
+          slug: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          app_id: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          name: string
+          slug: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          app_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string
+          slug?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sub_apps_app_id_fkey"
+            columns: ["app_id"]
+            isOneToOne: false
+            referencedRelation: "apps"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       sub_user_invites: {
         Row: {
@@ -490,6 +588,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      check_rate_limit: {
+        Args: { _key: string; _max: number; _window_seconds: number }
+        Returns: boolean
+      }
       duration_bucket: { Args: { _days: number }; Returns: string }
       generate_license: {
         Args: {
@@ -526,6 +628,10 @@ export type Database = {
       has_staff_role: { Args: { _user_id: string }; Returns: boolean }
       is_platform_owner: { Args: { _user_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      set_license_sub_apps: {
+        Args: { _license_id: string; _sub_app_ids: string[] }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "super_admin" | "admin"
