@@ -7,6 +7,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import {
   corsHeaders, hmacHex, timingSafeEqual, randHex,
   getClientIp, getCountry, fingerprintHash, runProxyHeuristics,
+  readJsonStrict, isHex, isToken, rateLimit,
 } from "../_shared/security.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -36,9 +37,17 @@ Deno.serve(async (req) => {
   };
 
   try {
-    const { session_token, nonce, timestamp, signature } = await req.json();
-    if (!session_token || !nonce || !timestamp || !signature) {
+    if (!(await rateLimit(supabase, `hb:ip:${ip}`, 120, 60))) {
+      return json(429, { valid: false, error: "rate_limited" });
+    }
+    const body = await readJsonStrict(req) as Record<string, unknown>;
+    const { session_token, nonce, timestamp, signature } = body ?? {};
+    if (!isToken(session_token, 256) || !isHex(nonce, 16, 128) || !isHex(signature, 32, 128)
+      || (typeof timestamp !== "number" && typeof timestamp !== "string")) {
       return json(400, { valid: false, error: "missing_fields" });
+    }
+    if (!(await rateLimit(supabase, `hb:sess:${session_token}`, 60, 60))) {
+      return json(429, { valid: false, error: "rate_limited" });
     }
 
     // Lookup session

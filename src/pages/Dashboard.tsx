@@ -15,10 +15,12 @@ import {
 import { toast } from "sonner";
 import {
   Shield, LogOut, Plus, Copy, Trash2, Activity, Key as KeyIcon,
-  RefreshCw, ShieldOff, Boxes, Crown, ChevronRight, Settings, RotateCcw, Wand2,
+  RefreshCw, ShieldOff, Boxes, Crown, ChevronRight, Settings, RotateCcw, Wand2, Layers,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import SecretRevealDialog from "@/components/SecretRevealDialog";
+import SubAppsPanel from "@/components/SubAppsPanel";
+import LicenseSubAppsDialog from "@/components/LicenseSubAppsDialog";
 import { useRealtime } from "@/hooks/useRealtime";
 import {
   DEFAULT_MASK, DEFAULT_PREFIX, MAX_MASK, MAX_PREFIX,
@@ -27,6 +29,7 @@ import {
 
 type App = {
   id: string;
+  user_id: string;
   name: string;
   description: string | null;
   api_key_id: string;
@@ -85,6 +88,8 @@ export default function Dashboard() {
   const [appDialogOpen, setAppDialogOpen] = useState(false);
   const [licDialogOpen, setLicDialogOpen] = useState(false);
   const [secretReveal, setSecretReveal] = useState<{ secret: string; apiKeyId: string | null; title: string } | null>(null);
+  const [licSubAppLicenseId, setLicSubAppLicenseId] = useState<string | null>(null);
+  const [licSubAppKey, setLicSubAppKey] = useState<string>("");
 
   // app form
   const [appName, setAppName] = useState("");
@@ -274,6 +279,20 @@ export default function Dashboard() {
         secret={secretReveal?.secret ?? null}
         apiKeyId={secretReveal?.apiKeyId ?? null}
         title={secretReveal?.title ?? ""}
+      />
+      <LicenseSubAppsDialog
+        open={!!licSubAppLicenseId}
+        onOpenChange={(v) => !v && setLicSubAppLicenseId(null)}
+        licenseId={licSubAppLicenseId}
+        appId={selectedAppId}
+        licenseKey={licSubAppKey}
+      />
+      <LicenseSubAppsDialog
+        open={!!licSubAppLicenseId}
+        onOpenChange={(v) => !v && setLicSubAppLicenseId(null)}
+        licenseId={licSubAppLicenseId}
+        appId={selectedAppId}
+        licenseKey={licSubAppKey}
       />
 
       <Dialog open={keyFormatOpen} onOpenChange={setKeyFormatOpen}>
@@ -492,6 +511,10 @@ export default function Dashboard() {
                 </div>
               </div>
 
+              <div className="mb-4">
+                <SubAppsPanel appId={selectedApp.id} ownerId={selectedApp.user_id ?? user!.id} />
+              </div>
+
               <Tabs defaultValue="licenses">
                 <div className="flex items-center justify-between mb-4">
                   <TabsList className="bg-card border border-border">
@@ -580,6 +603,9 @@ export default function Dashboard() {
                                   <td className="p-3 text-xs text-muted-foreground">{l.customer_email ?? "—"}</td>
                                   <td className="p-3 text-right">
                                     <div className="inline-flex gap-1">
+                                      <Button onClick={() => { setLicSubAppLicenseId(l.id); setLicSubAppKey(l.license_key); }} variant="ghost" size="sm" title="sub_apps">
+                                        <Layers className="h-4 w-4 text-secondary" />
+                                      </Button>
                                       {l.hwid && (
                                         <Button onClick={() => licenseAction(l.id, { hwid: null })} variant="ghost" size="sm" title="reset hwid (expiry keeps running)">
                                           <RotateCcw className="h-4 w-4 text-secondary" />
