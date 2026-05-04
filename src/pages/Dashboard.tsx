@@ -286,6 +286,13 @@ export default function Dashboard() {
         apiKeyId={secretReveal?.apiKeyId ?? null}
         title={secretReveal?.title ?? ""}
       />
+      <LicenseSubAppsDialog
+        open={!!licSubAppLicenseId}
+        onOpenChange={(v) => !v && setLicSubAppLicenseId(null)}
+        licenseId={licSubAppLicenseId}
+        appId={selectedAppId}
+        licenseKey={licSubAppKey}
+      />
 
       <Dialog open={keyFormatOpen} onOpenChange={setKeyFormatOpen}>
         <DialogContent className="bg-card border-border max-w-lg">
