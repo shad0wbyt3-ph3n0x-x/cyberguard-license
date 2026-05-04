@@ -66,13 +66,6 @@ type Log = {
   created_at: string;
 };
 
-      <LicenseSubAppsDialog
-        open={!!licSubAppLicenseId}
-        onOpenChange={(v) => !v && setLicSubAppLicenseId(null)}
-        licenseId={licSubAppLicenseId}
-        appId={selectedAppId}
-        licenseKey={licSubAppKey}
-      />
 
 export default function Dashboard() {
   const nav = useNavigate();
