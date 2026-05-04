@@ -66,6 +66,13 @@ type Log = {
   created_at: string;
 };
 
+      <LicenseSubAppsDialog
+        open={!!licSubAppLicenseId}
+        onOpenChange={(v) => !v && setLicSubAppLicenseId(null)}
+        licenseId={licSubAppLicenseId}
+        appId={selectedAppId}
+        licenseKey={licSubAppKey}
+      />
 
 export default function Dashboard() {
   const nav = useNavigate();
@@ -496,6 +503,10 @@ export default function Dashboard() {
                 </div>
               </div>
 
+              <div className="mb-4">
+                <SubAppsPanel appId={selectedApp.id} ownerId={selectedApp.user_id ?? user!.id} />
+              </div>
+
               <Tabs defaultValue="licenses">
                 <div className="flex items-center justify-between mb-4">
                   <TabsList className="bg-card border border-border">
@@ -584,6 +595,9 @@ export default function Dashboard() {
                                   <td className="p-3 text-xs text-muted-foreground">{l.customer_email ?? "—"}</td>
                                   <td className="p-3 text-right">
                                     <div className="inline-flex gap-1">
+                                      <Button onClick={() => { setLicSubAppLicenseId(l.id); setLicSubAppKey(l.license_key); }} variant="ghost" size="sm" title="sub_apps">
+                                        <Layers className="h-4 w-4 text-secondary" />
+                                      </Button>
                                       {l.hwid && (
                                         <Button onClick={() => licenseAction(l.id, { hwid: null })} variant="ghost" size="sm" title="reset hwid (expiry keeps running)">
                                           <RotateCcw className="h-4 w-4 text-secondary" />
