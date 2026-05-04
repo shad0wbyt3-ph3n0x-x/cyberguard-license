@@ -29,6 +29,7 @@ import {
 
 type App = {
   id: string;
+  user_id: string;
   name: string;
   description: string | null;
   api_key_id: string;
@@ -278,6 +279,13 @@ export default function Dashboard() {
         secret={secretReveal?.secret ?? null}
         apiKeyId={secretReveal?.apiKeyId ?? null}
         title={secretReveal?.title ?? ""}
+      />
+      <LicenseSubAppsDialog
+        open={!!licSubAppLicenseId}
+        onOpenChange={(v) => !v && setLicSubAppLicenseId(null)}
+        licenseId={licSubAppLicenseId}
+        appId={selectedAppId}
+        licenseKey={licSubAppKey}
       />
       <LicenseSubAppsDialog
         open={!!licSubAppLicenseId}
