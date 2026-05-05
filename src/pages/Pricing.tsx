@@ -1,8 +1,11 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useState } from "react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
-import { Check, X, Crown, ArrowLeft, Zap } from "lucide-react";
+import { Check, X, Crown, ArrowLeft, Zap, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 type Tier = {
   id: string; name: string; price: string; period: string;
@@ -67,7 +70,38 @@ const tiers: readonly Tier[] = [
 
 export default function Pricing() {
   const { subscription, user } = useAuth();
+  const nav = useNavigate();
   const currentTier = subscription?.tier ?? "free";
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function startCheckout(tier: "pro" | "business") {
+    if (!user) { nav("/auth"); return; }
+    setBusy(tier);
+    try {
+      const { data, error } = await supabase.functions.invoke("stripe-checkout", { body: { tier } });
+      if (error) throw error;
+      if (!data?.ok || !data?.url) throw new Error(data?.error ?? "checkout_failed");
+      window.location.href = data.url;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "checkout_failed";
+      toast.error(msg === "stripe_not_configured" ? "Payments are not yet enabled by the platform owner." : msg);
+      setBusy(null);
+    }
+  }
+
+  async function openPortal() {
+    setBusy("portal");
+    try {
+      const { data, error } = await supabase.functions.invoke("stripe-portal", { body: {} });
+      if (error) throw error;
+      if (!data?.ok || !data?.url) throw new Error(data?.error ?? "portal_failed");
+      window.location.href = data.url;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "portal_failed");
+      setBusy(null);
+    }
+  }
+
 
   return (
     <div className="min-h-screen scanline">
@@ -125,17 +159,27 @@ export default function Pricing() {
                 </ul>
 
                 {isCurrent ? (
-                  <Button disabled className="w-full font-mono">
-                    <Crown className="h-4 w-4 mr-2" /> active_tier
-                  </Button>
+                  currentTier === "free" ? (
+                    <Button disabled className="w-full font-mono">
+                      <Crown className="h-4 w-4 mr-2" /> active_tier
+                    </Button>
+                  ) : (
+                    <Button onClick={openPortal} disabled={busy === "portal"} variant="outline" className="w-full font-mono">
+                      {busy === "portal" ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Crown className="h-4 w-4 mr-2" />}
+                      manage_billing
+                    </Button>
+                  )
                 ) : t.id === "free" ? (
                   <Button variant="outline" disabled className="w-full font-mono">free_tier</Button>
                 ) : (
-                  <Link to={user ? "/dashboard" : "/auth"}>
-                    <Button className={`w-full font-mono ${t.popular ? "shadow-neon" : ""}`}>
-                      <Zap className="h-4 w-4 mr-2" /> {t.cta}
-                    </Button>
-                  </Link>
+                  <Button
+                    onClick={() => startCheckout(t.id as "pro" | "business")}
+                    disabled={busy === t.id}
+                    className={`w-full font-mono ${t.popular ? "shadow-neon" : ""}`}
+                  >
+                    {busy === t.id ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Zap className="h-4 w-4 mr-2" />}
+                    {t.cta}
+                  </Button>
                 )}
               </div>
             );
