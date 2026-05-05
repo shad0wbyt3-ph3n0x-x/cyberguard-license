@@ -11,6 +11,8 @@ import Admin from "./pages/Admin";
 import ApiTester from "./pages/ApiTester";
 import SubUsers from "./pages/SubUsers";
 import Sdk from "./pages/Sdk";
+import Forum from "./pages/Forum";
+import ForumThread from "./pages/ForumThread";
 import NotFound from "./pages/NotFound";
 import { ThemeProvider } from "./components/ThemeProvider";
 
@@ -32,6 +34,8 @@ const App = () => (
             <Route path="/api-tester" element={<ApiTester />} />
             <Route path="/sub-users" element={<SubUsers />} />
             <Route path="/sdk" element={<Sdk />} />
+            <Route path="/forum" element={<Forum />} />
+            <Route path="/forum/:id" element={<ForumThread />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
