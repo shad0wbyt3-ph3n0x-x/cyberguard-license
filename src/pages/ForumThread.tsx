@@ -135,7 +135,8 @@ export default function ForumThread() {
 
   async function staffToggle(field: "pinned" | "locked", value: boolean) {
     if (!thread) return;
-    const { error } = await supabase.from("forum_threads").update({ [field]: value }).eq("id", thread.id);
+    const update = field === "pinned" ? { pinned: value } : { locked: value };
+    const { error } = await supabase.from("forum_threads").update(update).eq("id", thread.id);
     if (error) return toast.error(error.message);
     load();
   }
