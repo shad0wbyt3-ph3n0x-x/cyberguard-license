@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
       .eq("user_id", user.id)
       .maybeSingle();
 
-    const stripe = new Stripe(cfg.secret_key, { apiVersion: "2024-11-20.acacia" });
+    const stripe = new Stripe(secretKey, { apiVersion: "2024-11-20.acacia" });
     let customerId = sub?.stripe_customer_id;
     if (!customerId) {
       const list = await stripe.customers.list({ email: user.email, limit: 1 });
