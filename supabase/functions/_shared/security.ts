@@ -85,8 +85,19 @@ export function toHexBytea(bytes: Uint8Array): string {
 
 // ============= request fingerprinting =============
 export function getClientIp(req: Request): string {
+  // Cloudflare's CF-Connecting-IP is set by the edge and cannot be spoofed by clients.
+  const cf = req.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim();
+  // Fall back to the rightmost non-private IP in XFF (the closest trusted proxy hop).
   const xff = req.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0].trim();
+  if (xff) {
+    const parts = xff.split(",").map((s) => s.trim()).filter(Boolean);
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const ip = parts[i];
+      if (!/^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1|fc|fd)/i.test(ip)) return ip;
+    }
+    if (parts.length) return parts[parts.length - 1];
+  }
   return req.headers.get("x-real-ip") ?? "unknown";
 }
 export function getCountry(req: Request): string | null {
