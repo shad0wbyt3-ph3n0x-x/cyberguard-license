@@ -60,15 +60,9 @@ Deno.serve(async (req) => {
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
 
-    // Read owner-configured Stripe credentials
-    const { data: integ } = await admin
-      .from("integration_credentials")
-      .select("config, enabled")
-      .eq("provider", "stripe")
-      .maybeSingle();
-
-    const secretKey = (integ?.config as Record<string, string> | null)?.secret_key;
-    if (!integ?.enabled || !secretKey) {
+    const secrets = await loadStripeSecrets(admin);
+    const secretKey = secrets?.secret_key;
+    if (!secretKey) {
       return json({ ok: false, error: "stripe_not_configured" }, 503);
     }
 
