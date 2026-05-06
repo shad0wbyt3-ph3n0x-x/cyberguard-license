@@ -37,12 +37,21 @@ Deno.serve(async (req) => {
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
     const { data: integ } = await admin
       .from("integration_credentials")
-      .select("config, enabled")
+      .select("config, config_enc, enabled")
       .eq("provider", "stripe")
       .maybeSingle();
 
-    const cfg = (integ?.config as Record<string, string> | null) ?? {};
-    if (!integ?.enabled || !cfg.secret_key) return json({ ok: false, error: "stripe_not_configured" }, 503);
+    let secretKey: string | undefined;
+    if (integ?.enabled) {
+      if (integ.config_enc) {
+        try {
+          const blob = JSON.parse(await decryptSecret(MASTER, unpackSecretBytea(integ.config_enc)));
+          secretKey = blob.secret_key;
+        } catch { /* */ }
+      }
+      if (!secretKey) secretKey = (integ.config as Record<string, string> | null)?.secret_key;
+    }
+    if (!secretKey) return json({ ok: false, error: "stripe_not_configured" }, 503);
 
     const { data: sub } = await admin
       .from("subscriptions")
