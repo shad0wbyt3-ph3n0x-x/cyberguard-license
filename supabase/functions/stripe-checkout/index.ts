@@ -1,6 +1,21 @@
 // Creates a Stripe Checkout session for tier upgrades using the owner-configured Stripe secret_key.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import Stripe from "https://esm.sh/stripe@17.7.0?target=denonext";
+import { decryptSecret, unpackSecretBytea } from "../_shared/security.ts";
+
+const MASTER = Deno.env.get("LICENSE_HMAC_SECRET")!;
+async function loadStripeSecrets(admin: ReturnType<typeof createClient>) {
+  const { data: integ } = await admin.from("integration_credentials")
+    .select("config, config_enc, enabled").eq("provider", "stripe").maybeSingle();
+  if (!integ?.enabled) return null;
+  let blob: Record<string, string> = {};
+  if (integ.config_enc) {
+    try { blob = JSON.parse(await decryptSecret(MASTER, unpackSecretBytea(integ.config_enc))); } catch { /* */ }
+  }
+  // Fall back to legacy plaintext config (pre-migration)
+  const cfg = (integ.config as Record<string, string>) ?? {};
+  return { ...cfg, ...blob };
+}
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
