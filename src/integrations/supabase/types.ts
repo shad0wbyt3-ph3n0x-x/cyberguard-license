@@ -264,6 +264,7 @@ export type Database = {
       integration_credentials: {
         Row: {
           config: Json
+          config_enc: string | null
           created_at: string
           enabled: boolean
           id: string
@@ -273,6 +274,7 @@ export type Database = {
         }
         Insert: {
           config?: Json
+          config_enc?: string | null
           created_at?: string
           enabled?: boolean
           id?: string
@@ -282,6 +284,7 @@ export type Database = {
         }
         Update: {
           config?: Json
+          config_enc?: string | null
           created_at?: string
           enabled?: boolean
           id?: string
