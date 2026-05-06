@@ -2,9 +2,11 @@
 // Uses owner-configured secret_key + webhook_secret from integration_credentials.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import Stripe from "https://esm.sh/stripe@17.7.0?target=denonext";
+import { decryptSecret, unpackSecretBytea } from "../_shared/security.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const MASTER = Deno.env.get("LICENSE_HMAC_SECRET")!;
 
 function tierFromAmount(amount: number | null | undefined): "pro" | "business" | null {
   if (amount === 1000) return "pro";
@@ -18,13 +20,21 @@ Deno.serve(async (req) => {
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
   const { data: integ } = await admin
     .from("integration_credentials")
-    .select("config, enabled")
+    .select("config, config_enc, enabled")
     .eq("provider", "stripe")
     .maybeSingle();
 
+  let secretKey: string | undefined;
+  let webhookSecret: string | undefined;
+  if (integ?.config_enc) {
+    try {
+      const blob = JSON.parse(await decryptSecret(MASTER, unpackSecretBytea(integ.config_enc)));
+      secretKey = blob.secret_key; webhookSecret = blob.webhook_secret;
+    } catch { /* */ }
+  }
   const cfg = (integ?.config as Record<string, string> | null) ?? {};
-  const secretKey = cfg.secret_key;
-  const webhookSecret = cfg.webhook_secret;
+  secretKey ??= cfg.secret_key;
+  webhookSecret ??= cfg.webhook_secret;
   if (!secretKey || !webhookSecret) return new Response("stripe_not_configured", { status: 503 });
 
   const stripe = new Stripe(secretKey, { apiVersion: "2024-11-20.acacia" });

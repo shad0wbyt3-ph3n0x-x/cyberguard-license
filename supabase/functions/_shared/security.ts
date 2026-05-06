@@ -66,15 +66,38 @@ export async function decryptSecret(master: string, packed: Uint8Array): Promise
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
   return new TextDecoder().decode(plain);
 }
+export async function encryptSecret(master: string, plaintext: string): Promise<Uint8Array> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveAesKey(master);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(plaintext)));
+  const packed = new Uint8Array(iv.length + ct.length);
+  packed.set(iv, 0); packed.set(ct, iv.length);
+  return packed;
+}
 export function unpackSecretBytea(value: unknown): Uint8Array {
+  if (value instanceof Uint8Array) return value;
   const hex = String(value).replace(/^\\?x/, "");
   return new Uint8Array(hex.match(/.{2}/g)!.map((h) => parseInt(h, 16)));
+}
+export function toHexBytea(bytes: Uint8Array): string {
+  return "\\x" + [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 // ============= request fingerprinting =============
 export function getClientIp(req: Request): string {
+  // Cloudflare's CF-Connecting-IP is set by the edge and cannot be spoofed by clients.
+  const cf = req.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim();
+  // Fall back to the rightmost non-private IP in XFF (the closest trusted proxy hop).
   const xff = req.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0].trim();
+  if (xff) {
+    const parts = xff.split(",").map((s) => s.trim()).filter(Boolean);
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const ip = parts[i];
+      if (!/^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1|fc|fd)/i.test(ip)) return ip;
+    }
+    if (parts.length) return parts[parts.length - 1];
+  }
   return req.headers.get("x-real-ip") ?? "unknown";
 }
 export function getCountry(req: Request): string | null {

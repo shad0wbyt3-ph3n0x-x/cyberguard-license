@@ -7,12 +7,11 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Plug, ShoppingBag, CreditCard, Eye, EyeOff, Save, Trash2 } from "lucide-react";
 
-type Row = {
-  id: string;
+type Item = {
   provider: string;
   enabled: boolean;
-  config: Record<string, string>;
   updated_at: string;
+  meta: Record<string, string | boolean>;
 };
 
 const PROVIDERS = [
@@ -22,9 +21,9 @@ const PROVIDERS = [
     icon: CreditCard,
     accent: "primary" as const,
     fields: [
-      { key: "publishable_key", label: "publishable_key", placeholder: "pk_live_...", secret: false },
-      { key: "secret_key",      label: "secret_key",      placeholder: "sk_live_...", secret: true  },
-      { key: "webhook_secret",  label: "webhook_secret",  placeholder: "whsec_...",   secret: true  },
+      { key: "publishable_key", placeholder: "pk_live_...", secret: false },
+      { key: "secret_key",      placeholder: "sk_live_...", secret: true  },
+      { key: "webhook_secret",  placeholder: "whsec_...",   secret: true  },
     ],
   },
   {
@@ -33,15 +32,15 @@ const PROVIDERS = [
     icon: ShoppingBag,
     accent: "secondary" as const,
     fields: [
-      { key: "shop_domain",    label: "shop_domain",    placeholder: "your-store.myshopify.com", secret: false },
-      { key: "admin_token",    label: "admin_api_token", placeholder: "shpat_...",               secret: true  },
-      { key: "storefront_token", label: "storefront_token", placeholder: "shpsa_...",            secret: true  },
+      { key: "shop_domain",      placeholder: "your-store.myshopify.com", secret: false },
+      { key: "admin_token",      placeholder: "shpat_...",                secret: true  },
+      { key: "storefront_token", placeholder: "shpsa_...",                secret: true  },
     ],
   },
 ] as const;
 
 export default function IntegrationsPanel({ isOwner }: { isOwner: boolean }) {
-  const [rows, setRows] = useState<Record<string, Row>>({});
+  const [items, setItems] = useState<Record<string, Item>>({});
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
   const [reveal, setReveal] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -49,64 +48,71 @@ export default function IntegrationsPanel({ isOwner }: { isOwner: boolean }) {
 
   useEffect(() => { if (isOwner) load(); else setLoading(false); }, [isOwner]);
 
+  async function call(action: string, provider: string, fields?: Record<string, string>, enabled?: boolean) {
+    const { data, error } = await supabase.functions.invoke("manage-integration", {
+      body: { action, provider, fields, enabled },
+    });
+    if (error) throw new Error(error.message);
+    if (!data?.ok) throw new Error(data?.error ?? "request_failed");
+    return data;
+  }
+
   async function load() {
     setLoading(true);
-    const { data, error } = await supabase.from("integration_credentials").select("*");
-    if (error) { toast.error(error.message); setLoading(false); return; }
-    const map: Record<string, Row> = {};
-    (data ?? []).forEach((r) => { map[r.provider] = r as Row; });
-    setRows(map);
-    setLoading(false);
+    try {
+      const data = await call("list", "stripe");
+      const map: Record<string, Item> = {};
+      (data.items ?? []).forEach((it: Item) => { map[it.provider] = it; });
+      setItems(map);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "load_failed");
+    } finally { setLoading(false); }
   }
 
   function setField(provider: string, key: string, value: string) {
     setDrafts((d) => ({ ...d, [provider]: { ...(d[provider] ?? {}), [key]: value } }));
   }
-
-  function valueFor(provider: string, key: string) {
-    return drafts[provider]?.[key] ?? rows[provider]?.config?.[key] ?? "";
+  function valueFor(provider: string, key: string, isSecret: boolean) {
+    const draft = drafts[provider]?.[key];
+    if (typeof draft === "string") return draft;
+    if (isSecret) {
+      const m = items[provider]?.meta?.[`${key}_set`];
+      return m ? "" : "";
+    }
+    return (items[provider]?.meta?.[key] as string) ?? "";
   }
 
   async function save(providerId: string) {
     setBusy(providerId);
-    const merged = { ...(rows[providerId]?.config ?? {}), ...(drafts[providerId] ?? {}) };
-    const { error } = await supabase
-      .from("integration_credentials")
-      .upsert(
-        { provider: providerId, config: merged, enabled: rows[providerId]?.enabled ?? false, updated_by: (await supabase.auth.getUser()).data.user?.id ?? null, updated_at: new Date().toISOString() },
-        { onConflict: "provider" }
-      );
-    setBusy(null);
-    if (error) return toast.error(error.message);
-    toast.success(`${providerId}_saved`);
-    setDrafts((d) => ({ ...d, [providerId]: {} }));
-    load();
+    try {
+      await call("save", providerId, drafts[providerId] ?? {});
+      toast.success(`${providerId}_saved`);
+      setDrafts((d) => ({ ...d, [providerId]: {} }));
+      load();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "save_failed"); }
+    finally { setBusy(null); }
   }
 
   async function toggleEnabled(providerId: string, enabled: boolean) {
     setBusy(providerId);
-    const existing = rows[providerId];
-    const { error } = await supabase
-      .from("integration_credentials")
-      .upsert(
-        { provider: providerId, enabled, config: existing?.config ?? {}, updated_by: (await supabase.auth.getUser()).data.user?.id ?? null, updated_at: new Date().toISOString() },
-        { onConflict: "provider" }
-      );
-    setBusy(null);
-    if (error) return toast.error(error.message);
-    toast.success(enabled ? `${providerId}_enabled` : `${providerId}_disabled`);
-    load();
+    try {
+      await call("toggle", providerId, undefined, enabled);
+      toast.success(enabled ? `${providerId}_enabled` : `${providerId}_disabled`);
+      load();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "toggle_failed"); }
+    finally { setBusy(null); }
   }
 
   async function clearProvider(providerId: string) {
     if (!confirm(`Delete ${providerId} keys? This cannot be undone.`)) return;
     setBusy(providerId);
-    const { error } = await supabase.from("integration_credentials").delete().eq("provider", providerId);
-    setBusy(null);
-    if (error) return toast.error(error.message);
-    toast.success(`${providerId}_cleared`);
-    setDrafts((d) => ({ ...d, [providerId]: {} }));
-    load();
+    try {
+      await call("clear", providerId);
+      toast.success(`${providerId}_cleared`);
+      setDrafts((d) => ({ ...d, [providerId]: {} }));
+      load();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "clear_failed"); }
+    finally { setBusy(null); }
   }
 
   if (!isOwner) {
@@ -118,9 +124,7 @@ export default function IntegrationsPanel({ isOwner }: { isOwner: boolean }) {
     );
   }
 
-  if (loading) {
-    return <div className="font-mono text-muted-foreground text-sm">loading_integrations...</div>;
-  }
+  if (loading) return <div className="font-mono text-muted-foreground text-sm">loading_integrations...</div>;
 
   return (
     <div className="space-y-6">
@@ -130,12 +134,12 @@ export default function IntegrationsPanel({ isOwner }: { isOwner: boolean }) {
           <h3 className="font-mono font-bold text-glow">payment_integrations</h3>
         </div>
         <p className="text-xs font-mono text-muted-foreground">
-          // bring-your-own-key — keys are stored encrypted at rest and only readable by the owner account
+          // bring-your-own-key — secrets are AES-GCM encrypted server-side and never returned to the browser
         </p>
       </div>
 
       {PROVIDERS.map((p) => {
-        const row = rows[p.id];
+        const item = items[p.id];
         const Icon = p.icon;
         const dirty = Object.keys(drafts[p.id] ?? {}).length > 0;
         return (
@@ -146,17 +150,17 @@ export default function IntegrationsPanel({ isOwner }: { isOwner: boolean }) {
                 <div>
                   <div className={`font-mono font-bold text-${p.accent}`}>{p.label.toLowerCase()}</div>
                   <div className="text-[10px] font-mono text-muted-foreground">
-                    {row ? `// updated ${new Date(row.updated_at).toLocaleString()}` : "// not_configured"}
+                    {item ? `// updated ${new Date(item.updated_at).toLocaleString()}` : "// not_configured"}
                   </div>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                {row?.enabled
+                {item?.enabled
                   ? <Badge className={`font-mono bg-${p.accent}/20 text-${p.accent} border border-${p.accent}/40 hover:bg-${p.accent}/20`}>enabled</Badge>
                   : <Badge variant="outline" className="font-mono">disabled</Badge>}
                 <Switch
-                  checked={!!row?.enabled}
-                  disabled={busy === p.id || !row}
+                  checked={!!item?.enabled}
+                  disabled={busy === p.id || !item}
                   onCheckedChange={(v) => toggleEnabled(p.id, v)}
                 />
               </div>
@@ -165,19 +169,23 @@ export default function IntegrationsPanel({ isOwner }: { isOwner: boolean }) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {p.fields.map((f) => {
                 const isRevealed = reveal[`${p.id}.${f.key}`];
-                const v = valueFor(p.id, f.key);
-                const isSecret = f.secret && !isRevealed;
+                const v = valueFor(p.id, f.key, f.secret);
+                const placeholder = f.secret && item?.meta?.[`${f.key}_set`]
+                  ? `set · ${item.meta[`${f.key}_mask` as string] ?? "configured"} (enter new to replace)`
+                  : f.placeholder;
+                const isMasked = f.secret && !isRevealed;
                 return (
                   <div key={f.key} className="space-y-1">
-                    <label className="text-[11px] font-mono text-muted-foreground">{f.label}</label>
+                    <label className="text-[11px] font-mono text-muted-foreground">{f.key}</label>
                     <div className="relative">
                       <Input
                         value={v}
-                        type={isSecret ? "password" : "text"}
+                        type={isMasked ? "password" : "text"}
                         onChange={(e) => setField(p.id, f.key, e.target.value)}
-                        placeholder={f.placeholder}
+                        placeholder={placeholder}
                         className="font-mono pr-10"
                         autoComplete="off"
+                        maxLength={512}
                       />
                       {f.secret && (
                         <button
@@ -196,7 +204,7 @@ export default function IntegrationsPanel({ isOwner }: { isOwner: boolean }) {
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-border/50">
-              {row && (
+              {item && (
                 <Button
                   type="button" variant="ghost" size="sm" className="font-mono text-destructive hover:text-destructive"
                   disabled={busy === p.id}
@@ -219,9 +227,9 @@ export default function IntegrationsPanel({ isOwner }: { isOwner: boolean }) {
 
       <div className="border border-secondary/40 bg-secondary/5 p-4 font-mono text-xs text-muted-foreground space-y-1">
         <div className="text-secondary">// owner_only_zone</div>
-        <div>· keys are protected by row-level security — only the platform owner (first super_admin) can read or modify them</div>
+        <div>· secrets are encrypted with AES-GCM before storage and only decrypted by edge functions</div>
+        <div>· the browser only sees the last 4 characters of each saved secret</div>
         <div>· toggle <span className="text-primary">enabled</span> to activate a provider for checkout flows</div>
-        <div>· clearing keys revokes the integration immediately on next request</div>
       </div>
     </div>
   );

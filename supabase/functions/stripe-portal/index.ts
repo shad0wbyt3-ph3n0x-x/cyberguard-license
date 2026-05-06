@@ -1,6 +1,9 @@
 // Opens a Stripe Billing Portal session for the current user (cancel / update payment method).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import Stripe from "https://esm.sh/stripe@17.7.0?target=denonext";
+import { decryptSecret, unpackSecretBytea } from "../_shared/security.ts";
+
+const MASTER = Deno.env.get("LICENSE_HMAC_SECRET")!;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -34,12 +37,21 @@ Deno.serve(async (req) => {
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
     const { data: integ } = await admin
       .from("integration_credentials")
-      .select("config, enabled")
+      .select("config, config_enc, enabled")
       .eq("provider", "stripe")
       .maybeSingle();
 
-    const cfg = (integ?.config as Record<string, string> | null) ?? {};
-    if (!integ?.enabled || !cfg.secret_key) return json({ ok: false, error: "stripe_not_configured" }, 503);
+    let secretKey: string | undefined;
+    if (integ?.enabled) {
+      if (integ.config_enc) {
+        try {
+          const blob = JSON.parse(await decryptSecret(MASTER, unpackSecretBytea(integ.config_enc)));
+          secretKey = blob.secret_key;
+        } catch { /* */ }
+      }
+      if (!secretKey) secretKey = (integ.config as Record<string, string> | null)?.secret_key;
+    }
+    if (!secretKey) return json({ ok: false, error: "stripe_not_configured" }, 503);
 
     const { data: sub } = await admin
       .from("subscriptions")
@@ -47,7 +59,7 @@ Deno.serve(async (req) => {
       .eq("user_id", user.id)
       .maybeSingle();
 
-    const stripe = new Stripe(cfg.secret_key, { apiVersion: "2024-11-20.acacia" });
+    const stripe = new Stripe(secretKey, { apiVersion: "2024-11-20.acacia" });
     let customerId = sub?.stripe_customer_id;
     if (!customerId) {
       const list = await stripe.customers.list({ email: user.email, limit: 1 });
