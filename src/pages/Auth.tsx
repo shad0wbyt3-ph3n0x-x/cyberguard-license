@@ -34,8 +34,8 @@ export default function Auth() {
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (error) throw error;
-      toast.success("reset_link_sent // check your email");
-      setMode("signin");
+      toast.success("code_sent // check your email");
+      nav(`/reset-password?email=${encodeURIComponent(emailParse.data)}`);
     } catch (err: any) {
       toast.error(err.message ?? "reset_failure");
     } finally {
