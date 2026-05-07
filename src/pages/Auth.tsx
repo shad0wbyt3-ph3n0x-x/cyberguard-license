@@ -17,10 +17,31 @@ const schema = z.object({
 export default function Auth() {
   const nav = useNavigate();
   const { session, loading } = useAuth();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+
+  async function sendReset() {
+    const emailParse = z.string().trim().email().max(255).safeParse(email);
+    if (!emailParse.success) {
+      toast.error("invalid email");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(emailParse.data, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw error;
+      toast.success("reset_link_sent // check your email");
+      setMode("signin");
+    } catch (err: any) {
+      toast.error(err.message ?? "reset_failure");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!loading && session) nav("/dashboard");
