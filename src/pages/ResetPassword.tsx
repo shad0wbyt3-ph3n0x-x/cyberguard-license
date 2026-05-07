@@ -16,11 +16,17 @@ const schema = z.object({
 
 export default function ResetPassword() {
   const nav = useNavigate();
-  const [email, setEmail] = useState("");
+  const [params] = useSearchParams();
+  const [email, setEmail] = useState(params.get("email") ?? "");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const e = params.get("email");
+    if (e) setEmail(e);
+  }, [params]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
