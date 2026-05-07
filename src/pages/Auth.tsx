@@ -17,10 +17,31 @@ const schema = z.object({
 export default function Auth() {
   const nav = useNavigate();
   const { session, loading } = useAuth();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+
+  async function sendReset() {
+    const emailParse = z.string().trim().email().max(255).safeParse(email);
+    if (!emailParse.success) {
+      toast.error("invalid email");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(emailParse.data, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw error;
+      toast.success("reset_link_sent // check your email");
+      setMode("signin");
+    } catch (err: any) {
+      toast.error(err.message ?? "reset_failure");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!loading && session) nav("/dashboard");
@@ -73,49 +94,77 @@ export default function Auth() {
             <div>
               <div className="font-mono font-bold text-lg text-glow">SENTINEL</div>
               <div className="text-xs font-mono text-muted-foreground">
-                {mode === "signin" ? "// authenticate" : "// register_operator"}
+                {mode === "signin" ? "// authenticate" : mode === "signup" ? "// register_operator" : "// recover_password"}
               </div>
             </div>
           </div>
 
-          <form onSubmit={submit} className="space-y-5">
-            <div>
-              <Label htmlFor="email" className="font-mono text-xs text-muted-foreground">$ email</Label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="mt-1.5 font-mono bg-background border-border focus:border-primary focus:ring-primary"
-                placeholder="operator@domain.tld"
-                required
-              />
+          {mode === "forgot" ? (
+            <div className="space-y-5">
+              <div>
+                <Label htmlFor="email" className="font-mono text-xs text-muted-foreground">$ email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="mt-1.5 font-mono bg-background border-border focus:border-primary focus:ring-primary"
+                  placeholder="operator@domain.tld"
+                  required
+                />
+              </div>
+              <Button onClick={sendReset} disabled={busy} className="w-full font-mono shadow-neon">
+                {busy ? "..." : "send_reset_link"}
+              </Button>
             </div>
-            <div>
-              <Label htmlFor="password" className="font-mono text-xs text-muted-foreground">$ password</Label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1.5 font-mono bg-background border-border focus:border-primary focus:ring-primary"
-                placeholder="••••••••"
-                minLength={8}
-                required
-              />
-            </div>
-            <Button type="submit" disabled={busy} className="w-full font-mono shadow-neon">
-              {busy ? "..." : mode === "signin" ? "execute_login" : "create_account"}
-            </Button>
-          </form>
+          ) : (
+            <form onSubmit={submit} className="space-y-5">
+              <div>
+                <Label htmlFor="email" className="font-mono text-xs text-muted-foreground">$ email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="mt-1.5 font-mono bg-background border-border focus:border-primary focus:ring-primary"
+                  placeholder="operator@domain.tld"
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="password" className="font-mono text-xs text-muted-foreground">$ password</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="mt-1.5 font-mono bg-background border-border focus:border-primary focus:ring-primary"
+                  placeholder="••••••••"
+                  minLength={8}
+                  required
+                />
+              </div>
+              <Button type="submit" disabled={busy} className="w-full font-mono shadow-neon">
+                {busy ? "..." : mode === "signin" ? "execute_login" : "create_account"}
+              </Button>
+            </form>
+          )}
 
-          <div className="mt-6 pt-6 border-t border-border text-center">
+          <div className="mt-6 pt-6 border-t border-border text-center space-y-2">
             <button
               onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
-              className="font-mono text-xs text-muted-foreground hover:text-primary transition-colors"
+              className="block w-full font-mono text-xs text-muted-foreground hover:text-primary transition-colors"
             >
-              {mode === "signin" ? "// no account? register →" : "// have account? sign in →"}
+              {mode === "signin" ? "// no account? register →" : mode === "signup" ? "// have account? sign in →" : "// back to sign in →"}
             </button>
+            {mode === "signin" && (
+              <button
+                onClick={() => setMode("forgot")}
+                className="block w-full font-mono text-xs text-muted-foreground hover:text-primary transition-colors"
+              >
+                // forgot password? →
+              </button>
+            )}
           </div>
         </div>
 
