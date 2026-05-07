@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -9,30 +9,28 @@ import { toast } from "sonner";
 import { Shield, ArrowLeft } from "lucide-react";
 
 const schema = z.object({
+  email: z.string().trim().email().max(255),
+  code: z.string().trim().regex(/^\d{6}$/, { message: "code must be 6 digits" }),
   password: z.string().min(8, { message: "min 8 chars" }).max(128),
 });
 
 export default function ResetPassword() {
   const nav = useNavigate();
+  const [params] = useSearchParams();
+  const [email, setEmail] = useState(params.get("email") ?? "");
+  const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    // Supabase recovery link sets a session via hash; listen for it.
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") setReady(true);
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setReady(true);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, []);
+    const e = params.get("email");
+    if (e) setEmail(e);
+  }, [params]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = schema.safeParse({ password });
+    const parsed = schema.safeParse({ email, code, password });
     if (!parsed.success) {
       toast.error(parsed.error.issues[0].message);
       return;
@@ -43,12 +41,18 @@ export default function ResetPassword() {
     }
     setBusy(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw error;
+      const { error: vErr } = await supabase.auth.verifyOtp({
+        email: parsed.data.email,
+        token: parsed.data.code,
+        type: "recovery",
+      });
+      if (vErr) throw vErr;
+      const { error: uErr } = await supabase.auth.updateUser({ password: parsed.data.password });
+      if (uErr) throw uErr;
       toast.success("password_updated");
       nav("/dashboard");
     } catch (err: any) {
-      toast.error(err.message ?? "update_failed");
+      toast.error(err.message ?? "reset_failed");
     } finally {
       setBusy(false);
     }
@@ -71,41 +75,64 @@ export default function ResetPassword() {
             </div>
           </div>
 
-          {!ready ? (
-            <p className="font-mono text-sm text-muted-foreground">
-              // verifying recovery link... open this page from the email link.
-            </p>
-          ) : (
-            <form onSubmit={submit} className="space-y-5">
-              <div>
-                <Label htmlFor="password" className="font-mono text-xs text-muted-foreground">$ new_password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="mt-1.5 font-mono bg-background border-border focus:border-primary focus:ring-primary"
-                  minLength={8}
-                  required
-                />
-              </div>
-              <div>
-                <Label htmlFor="confirm" className="font-mono text-xs text-muted-foreground">$ confirm_password</Label>
-                <Input
-                  id="confirm"
-                  type="password"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                  className="mt-1.5 font-mono bg-background border-border focus:border-primary focus:ring-primary"
-                  minLength={8}
-                  required
-                />
-              </div>
-              <Button type="submit" disabled={busy} className="w-full font-mono shadow-neon">
-                {busy ? "..." : "update_password"}
-              </Button>
-            </form>
-          )}
+          <p className="font-mono text-xs text-muted-foreground mb-5">
+            // enter the 6-digit code from your reset email + new password
+          </p>
+
+          <form onSubmit={submit} className="space-y-5">
+            <div>
+              <Label htmlFor="email" className="font-mono text-xs text-muted-foreground">$ email</Label>
+              <Input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-1.5 font-mono bg-background border-border focus:border-primary focus:ring-primary"
+                required
+              />
+            </div>
+            <div>
+              <Label htmlFor="code" className="font-mono text-xs text-muted-foreground">$ code</Label>
+              <Input
+                id="code"
+                inputMode="numeric"
+                pattern="\d{6}"
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                className="mt-1.5 font-mono bg-background border-border focus:border-primary focus:ring-primary tracking-widest text-center"
+                placeholder="000000"
+                required
+              />
+            </div>
+            <div>
+              <Label htmlFor="password" className="font-mono text-xs text-muted-foreground">$ new_password</Label>
+              <Input
+                id="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="mt-1.5 font-mono bg-background border-border focus:border-primary focus:ring-primary"
+                minLength={8}
+                required
+              />
+            </div>
+            <div>
+              <Label htmlFor="confirm" className="font-mono text-xs text-muted-foreground">$ confirm_password</Label>
+              <Input
+                id="confirm"
+                type="password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                className="mt-1.5 font-mono bg-background border-border focus:border-primary focus:ring-primary"
+                minLength={8}
+                required
+              />
+            </div>
+            <Button type="submit" disabled={busy} className="w-full font-mono shadow-neon">
+              {busy ? "..." : "verify_and_update"}
+            </Button>
+          </form>
         </div>
       </div>
     </div>
