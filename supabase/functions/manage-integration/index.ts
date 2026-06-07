@@ -12,7 +12,7 @@ const ANON_KEY = Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? Deno.env.get("SUPAB
 const MASTER = Deno.env.get("LICENSE_HMAC_SECRET")!;
 
 const ALLOWED: Record<string, { secret: string[]; pub: string[] }> = {
-  stripe:  { secret: ["secret_key", "webhook_secret"], pub: ["publishable_key"] },
+  stripe:  { secret: ["secret_key", "webhook_secret"], pub: ["publishable_key", "price_id_pro", "price_id_business"] },
   shopify: { secret: ["admin_token", "storefront_token"], pub: ["shop_domain"] },
 };
 
