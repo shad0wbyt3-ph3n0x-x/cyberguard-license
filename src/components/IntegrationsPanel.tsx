@@ -21,9 +21,11 @@ const PROVIDERS = [
     icon: CreditCard,
     accent: "primary" as const,
     fields: [
-      { key: "publishable_key", placeholder: "pk_live_...", secret: false },
-      { key: "secret_key",      placeholder: "sk_live_...", secret: true  },
-      { key: "webhook_secret",  placeholder: "whsec_...",   secret: true  },
+      { key: "publishable_key",   placeholder: "pk_live_...",  secret: false },
+      { key: "secret_key",        placeholder: "sk_live_...",  secret: true  },
+      { key: "webhook_secret",    placeholder: "whsec_...",    secret: true  },
+      { key: "price_id_pro",      placeholder: "price_... (PRO tier)",      secret: false },
+      { key: "price_id_business", placeholder: "price_... (BUSINESS tier)", secret: false },
     ],
   },
   {
