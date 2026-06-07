@@ -84,19 +84,24 @@ Deno.serve(async (req) => {
     const origin = req.headers.get("origin") ?? "https://cyberguard-license.lovable.app";
     const tierInfo = TIER_PRICES[tier];
 
+    const priceId = tier === "pro" ? secrets?.price_id_pro : secrets?.price_id_business;
+    const lineItem = priceId
+      ? { quantity: 1, price: priceId }
+      : {
+          quantity: 1,
+          price_data: {
+            currency: "usd",
+            recurring: { interval: "month" as const },
+            unit_amount: tierInfo.amount,
+            product_data: { name: tierInfo.name },
+          },
+        };
+
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       customer: customerId,
       customer_email: customerId ? undefined : user.email,
-      line_items: [{
-        quantity: 1,
-        price_data: {
-          currency: "usd",
-          recurring: { interval: "month" },
-          unit_amount: tierInfo.amount,
-          product_data: { name: tierInfo.name },
-        },
-      }],
+      line_items: [lineItem],
       client_reference_id: user.id,
       metadata: { user_id: user.id, tier },
       subscription_data: { metadata: { user_id: user.id, tier } },
