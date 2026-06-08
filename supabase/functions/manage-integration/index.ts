@@ -16,6 +16,10 @@ const ALLOWED: Record<string, { secret: string[]; pub: string[] }> = {
   shopify: { secret: ["admin_token", "storefront_token"], pub: ["shop_domain"] },
 };
 
+function isValidStripePriceId(value: string) {
+  return value === "" || /^price_[A-Za-z0-9_]+$/.test(value.trim());
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
@@ -80,7 +84,11 @@ Deno.serve(async (req) => {
       for (const k of allow.pub) {
         if (typeof fields[k] === "string") {
           if (fields[k].length > 512) return json({ ok: false, error: `too_long:${k}` }, 400);
-          cfg[k] = fields[k];
+          const value = fields[k].trim();
+          if (provider === "stripe" && k.startsWith("price_id_") && !isValidStripePriceId(value)) {
+            return json({ ok: false, error: `${k}_must_start_with_price_` }, 400);
+          }
+          cfg[k] = value;
         }
       }
       // Secret fields go encrypted; store only a "_mask" marker (last 4) in cfg

@@ -34,6 +34,11 @@ const TIER_PRICES = {
 
 type Tier = keyof typeof TIER_PRICES;
 
+function validStripePriceId(value: unknown) {
+  const id = typeof value === "string" ? value.trim() : "";
+  return /^price_[A-Za-z0-9_]+$/.test(id) ? id : undefined;
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -84,7 +89,11 @@ Deno.serve(async (req) => {
     const origin = req.headers.get("origin") ?? "https://cyberguard-license.lovable.app";
     const tierInfo = TIER_PRICES[tier];
 
-    const priceId = tier === "pro" ? secrets?.price_id_pro : secrets?.price_id_business;
+    const configuredPriceId = tier === "pro" ? secrets?.price_id_pro : secrets?.price_id_business;
+    const priceId = validStripePriceId(configuredPriceId);
+    if (configuredPriceId && !priceId) {
+      console.warn(`Ignoring invalid Stripe price id for ${tier}; expected price_...`);
+    }
     const lineItem = priceId
       ? { quantity: 1, price: priceId }
       : {
