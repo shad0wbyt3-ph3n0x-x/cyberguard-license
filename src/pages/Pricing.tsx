@@ -34,7 +34,7 @@ const tiers: readonly Tier[] = [
   {
     id: "pro",
     name: "PRO",
-    price: "$100",
+    price: "$10",
     period: "/ year",
     popular: true,
     features: [
