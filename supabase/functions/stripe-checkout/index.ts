@@ -28,8 +28,8 @@ const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON_KEY = Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? Deno.env.get("SUPABASE_ANON_KEY")!;
 
 const TIER_PRICES = {
-  pro: { amount: 10000, name: "Sentinel PRO (Yearly)" },          // $100.00/yr
-  business: { amount: 24990, name: "Sentinel BUSINESS (Yearly)" }, // $249.90/yr
+  pro: { amount: 1000, name: "Sentinel PRO (Yearly)" },            // $10.00/yr
+  business: { amount: 2499, name: "Sentinel BUSINESS (Yearly)" },  // $24.99/yr
 } as const;
 
 type Tier = keyof typeof TIER_PRICES;

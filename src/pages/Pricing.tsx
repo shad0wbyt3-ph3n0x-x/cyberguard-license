@@ -34,7 +34,7 @@ const tiers: readonly Tier[] = [
   {
     id: "pro",
     name: "PRO",
-    price: "$100",
+    price: "$10",
     period: "/ year",
     popular: true,
     features: [
@@ -52,7 +52,7 @@ const tiers: readonly Tier[] = [
   {
     id: "business",
     name: "BUSINESS",
-    price: "$249.90",
+    price: "$24.99",
     period: "/ year",
     features: [
       ["Unlimited applications", true],
