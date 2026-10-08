@@ -28,8 +28,8 @@ const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON_KEY = Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? Deno.env.get("SUPABASE_ANON_KEY")!;
 
 const TIER_PRICES = {
-  pro: { amount: 1000, name: "Sentinel PRO" },          // $10.00
-  business: { amount: 2499, name: "Sentinel BUSINESS" }, // $24.99
+  pro: { amount: 10000, name: "Sentinel PRO (Yearly)" },          // $100.00/yr
+  business: { amount: 24990, name: "Sentinel BUSINESS (Yearly)" }, // $249.90/yr
 } as const;
 
 type Tier = keyof typeof TIER_PRICES;
@@ -100,7 +100,7 @@ Deno.serve(async (req) => {
           quantity: 1,
           price_data: {
             currency: "usd",
-            recurring: { interval: "month" as const },
+            recurring: { interval: "year" as const },
             unit_amount: tierInfo.amount,
             product_data: { name: tierInfo.name },
           },
