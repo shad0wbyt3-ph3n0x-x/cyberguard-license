@@ -15,13 +15,14 @@ import {
 import { toast } from "sonner";
 import {
   Shield, LogOut, Plus, Copy, Trash2, Activity, Key as KeyIcon,
-  RefreshCw, ShieldOff, Boxes, Crown, ChevronRight, Settings, RotateCcw, Wand2, Layers,
+  RefreshCw, ShieldOff, Boxes, Crown, ChevronRight, Settings, RotateCcw, Wand2, Layers, BarChart3,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import SecretRevealDialog from "@/components/SecretRevealDialog";
 import SubAppsPanel from "@/components/SubAppsPanel";
 import LicenseSubAppsDialog from "@/components/LicenseSubAppsDialog";
 import { useRealtime } from "@/hooks/useRealtime";
+import UsageAnalytics from "@/components/UsageAnalytics";
 import {
   DEFAULT_MASK, DEFAULT_PREFIX, MAX_MASK, MAX_PREFIX,
   generateKey, previewKey, validateMask, validatePrefix,
@@ -287,13 +288,6 @@ export default function Dashboard() {
         appId={selectedAppId}
         licenseKey={licSubAppKey}
       />
-      <LicenseSubAppsDialog
-        open={!!licSubAppLicenseId}
-        onOpenChange={(v) => !v && setLicSubAppLicenseId(null)}
-        licenseId={licSubAppLicenseId}
-        appId={selectedAppId}
-        licenseKey={licSubAppKey}
-      />
 
       <Dialog open={keyFormatOpen} onOpenChange={setKeyFormatOpen}>
         <DialogContent className="bg-card border-border max-w-lg">
@@ -378,6 +372,9 @@ export default function Dashboard() {
               <Button variant="ghost" size="sm" className="font-mono">
                 <Activity className="h-4 w-4 mr-1" /> api_tester
               </Button>
+            </Link>
+            <Link to="/docs">
+              <Button variant="ghost" size="sm" className="font-mono">docs</Button>
             </Link>
             <Button onClick={loadApps} variant="ghost" size="sm" className="font-mono" disabled={refreshing}>
               <RefreshCw className={`h-4 w-4 mr-1 ${refreshing ? "animate-spin" : ""}`} /> refresh
@@ -524,6 +521,9 @@ export default function Dashboard() {
                     <TabsTrigger value="logs" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                       <Activity className="h-4 w-4 mr-2" /> audit_log
                     </TabsTrigger>
+                    <TabsTrigger value="analytics" className="font-mono data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                      <BarChart3 className="h-4 w-4 mr-2" /> analytics
+                    </TabsTrigger>
                   </TabsList>
 
                   <Dialog open={licDialogOpen} onOpenChange={setLicDialogOpen}>
@@ -633,6 +633,10 @@ export default function Dashboard() {
                       </div>
                     )}
                   </div>
+                </TabsContent>
+
+                <TabsContent value="analytics">
+                  <UsageAnalytics logs={logs} licenses={licenses} />
                 </TabsContent>
 
                 <TabsContent value="logs">

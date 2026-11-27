@@ -12,6 +12,7 @@ import Admin from "./pages/Admin";
 import ApiTester from "./pages/ApiTester";
 import SubUsers from "./pages/SubUsers";
 import Sdk from "./pages/Sdk";
+import Docs from "./pages/Docs";
 import Forum from "./pages/Forum";
 import ForumThread from "./pages/ForumThread";
 import NotFound from "./pages/NotFound";
@@ -36,6 +37,7 @@ const App = () => (
             <Route path="/api-tester" element={<ApiTester />} />
             <Route path="/sub-users" element={<SubUsers />} />
             <Route path="/sdk" element={<Sdk />} />
+            <Route path="/docs" element={<Docs />} />
             <Route path="/forum" element={<Forum />} />
             <Route path="/forum/:id" element={<ForumThread />} />
             <Route path="*" element={<NotFound />} />

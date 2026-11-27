@@ -79,13 +79,55 @@ if (!h.ok) { /* server revoked the session */ }`}</code></pre>
           </div>
         </article>
 
-        {/* Placeholder for future SDKs */}
-        <div className="mt-8 border border-dashed border-border/60 bg-card/30 p-8 text-center">
-          <p className="text-sm font-mono text-muted-foreground">
-            // more languages coming soon: <span className="text-primary">C#</span>, <span className="text-primary">Rust</span>, <span className="text-primary">Python</span>, <span className="text-primary">Go</span>
-          </p>
+        <div className="mt-8 grid md:grid-cols-2 gap-4">
+          {SNIPPETS.map((x) => (
+            <article key={x.lang} className="border border-border bg-card p-5">
+              <div className="text-xs font-mono text-secondary uppercase tracking-widest mb-2">{x.lang}</div>
+              <pre className="border border-border bg-background/60 p-3 text-[11px] font-mono overflow-x-auto"><code>{x.code}</code></pre>
+            </article>
+          ))}
         </div>
+        <p className="mt-6 text-xs font-mono text-muted-foreground">Full protocol reference: <Link to="/docs" className="text-primary hover:underline">./docs</Link></p>
       </main>
     </div>
   );
 }
+
+const SNIPPETS = [
+  { lang: "python", code: `import hmac, hashlib, json, time, secrets, requests
+
+def validate(base, api_key_id, secret, key, hwid, sub_app=""):
+    ts, nonce = str(int(time.time())), secrets.token_hex(16)
+    msg = "|".join([api_key_id, key, hwid, sub_app, nonce, ts])
+    sig = hmac.new(secret.encode(), msg.encode(), hashlib.sha256).hexdigest()
+    r = requests.post(f"{base}/validate-license", json={
+        "api_key_id": api_key_id, "license_key": key, "hwid": hwid,
+        "timestamp": ts, "nonce": nonce, "sub_app": sub_app, "signature": sig})
+    return r.json()` },
+  { lang: "c# (.net 6+)", code: `using System.Security.Cryptography; using System.Text;
+using System.Net.Http.Json;
+
+var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLower();
+var msg = string.Join("|", apiKeyId, key, hwid, subApp, nonce, ts);
+using var h = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
+var sig = Convert.ToHexString(h.ComputeHash(Encoding.UTF8.GetBytes(msg))).ToLower();
+var res = await new HttpClient().PostAsJsonAsync($"{baseUrl}/validate-license",
+  new { api_key_id = apiKeyId, license_key = key, hwid, timestamp = ts,
+        nonce, sub_app = subApp, signature = sig });` },
+  { lang: "node.js", code: `import crypto from "node:crypto";
+
+const ts = String(Math.floor(Date.now() / 1000));
+const nonce = crypto.randomBytes(16).toString("hex");
+const msg = [apiKeyId, key, hwid, subApp, nonce, ts].join("|");
+const signature = crypto.createHmac("sha256", secret).update(msg).digest("hex");
+const res = await fetch(\`\${base}/validate-license\`, {
+  method: "POST", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ api_key_id: apiKeyId, license_key: key, hwid,
+    timestamp: ts, nonce, sub_app: subApp, signature }) });` },
+  { lang: "heartbeat (any language)", code: `// after validate() returns session_token + signing_key:
+POST {base}/license-heartbeat
+{ session_token, timestamp, nonce, signature }
+// signature = HMAC-SHA256(signing_key, "session_token|nonce|timestamp")
+// response returns a NEW signing_key — use it next time` },
+];

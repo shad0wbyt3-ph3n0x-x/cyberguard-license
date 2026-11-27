@@ -23,6 +23,9 @@ export default function Header() {
           <Link to="/sdk" className="text-muted-foreground hover:text-primary transition-colors">
             ./sdk
           </Link>
+          <Link to="/docs" className="text-muted-foreground hover:text-primary transition-colors">
+            ./docs
+          </Link>
           <Link to="/pricing" className="text-muted-foreground hover:text-primary transition-colors">
             ./pricing
           </Link>

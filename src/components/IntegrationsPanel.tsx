@@ -227,6 +227,20 @@ export default function IntegrationsPanel({ isOwner }: { isOwner: boolean }) {
         );
       })}
 
+      <div className="border border-primary/40 bg-primary/5 p-4 font-mono text-xs space-y-2">
+        <div className="text-primary font-bold">// stripe_webhook_setup (required for auto plan activation)</div>
+        <div className="text-muted-foreground">1. Stripe → Developers → Webhooks → Add endpoint, paste this URL:</div>
+        <div className="flex items-center gap-2">
+          <code className="bg-background border border-border px-2 py-1 break-all text-secondary">{`https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/stripe-webhook`}</code>
+          <Button type="button" size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(`https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/stripe-webhook`); toast.success("copied"); }}>copy</Button>
+        </div>
+        <div className="text-muted-foreground">2. Events: checkout.session.completed, customer.subscription.created, customer.subscription.updated, customer.subscription.deleted</div>
+        <div className="text-muted-foreground">3. Copy the signing secret (whsec_...) into <span className="text-primary">webhook_secret</span> above and save.</div>
+        <div className={items.stripe?.meta?.webhook_secret_set ? "text-primary" : "text-destructive"}>
+          status: {items.stripe?.meta?.webhook_secret_set ? "webhook_secret saved ✓" : "webhook_secret missing — paid plans will not auto-activate"}
+        </div>
+      </div>
+
       <div className="border border-secondary/40 bg-secondary/5 p-4 font-mono text-xs text-muted-foreground space-y-1">
         <div className="text-secondary">// owner_only_zone</div>
         <div>· secrets are encrypted with AES-GCM before storage and only decrypted by edge functions</div>
