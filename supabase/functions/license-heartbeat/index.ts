@@ -2,7 +2,7 @@
 // Client signs each request with the signing_key the server returned LAST time.
 // Server verifies, immediately rotates the key (one-time-use), enforces
 // device + IP + fingerprint binding, and runs anti-proxy heuristics.
-// Any failure HARD BLOCKS the device.
+// Only authenticated session requests may change session or license state.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import {
   corsHeaders, hmacHex, timingSafeEqual, randHex,
@@ -54,12 +54,6 @@ Deno.serve(async (req) => {
     const { data: sess } = await supabase
       .from("license_sessions").select("*").eq("session_token", session_token).maybeSingle();
     if (!sess) return json(404, { valid: false, error: "unknown_session" });
-    if (sess.revoked) return json(403, { valid: false, error: "revoked_session", reason: sess.revoked_reason });
-    if (new Date(sess.expires_at).getTime() < Date.now()) {
-      await supabase.from("license_sessions").update({ revoked: true, revoked_reason: "expired" }).eq("id", sess.id);
-      return json(403, { valid: false, error: "expired_session" });
-    }
-
     // Timestamp freshness
     const ts = Number(timestamp);
     const now = Math.floor(Date.now() / 1000);
@@ -70,11 +64,15 @@ Deno.serve(async (req) => {
     // Verify signature using current signing_key (per-request rotating)
     const expected = await hmacHex(sess.current_signing_key, `${session_token}|${nonce}|${timestamp}`);
     if (!timingSafeEqual(expected, String(signature).toLowerCase())) {
-      // Bad sig on a real session = active tampering. Revoke + block.
-      await supabase.from("license_sessions").update({ revoked: true, revoked_reason: "bad_signature" }).eq("id", sess.id);
-      const { data: lic } = await supabase.from("licenses").select("license_key").eq("id", sess.license_id).maybeSingle();
-      if (lic) await block(lic.license_key, sess.hwid, "bad_session_signature");
+      // Knowing a token is not proof of possession of its signing key.
+      // Reject without revoking, blocking, or consuming a nonce.
       return json(401, { valid: false, error: "bad_signature" });
+    }
+
+    if (sess.revoked) return json(403, { valid: false, error: "revoked_session", reason: sess.revoked_reason });
+    if (new Date(sess.expires_at).getTime() < Date.now()) {
+      await supabase.from("license_sessions").update({ revoked: true, revoked_reason: "expired" }).eq("id", sess.id);
+      return json(403, { valid: false, error: "expired_session" });
     }
 
     // Nonce anti-replay (per-app)
