@@ -1,3 +1,9 @@
+# PHP/MySQL download
+
+- [ ] Create a standalone PHP/MySQL application with installation instructions, without changing the live site.
+- [ ] Check authentication, access controls, license validation, heartbeat rotation, quotas, and yearly payment behavior.
+- [ ] Inspect and package the source as a downloadable ZIP; document any unverified deployment steps.
+
 # Selected security fixes
 
 - [x] Protect account membership and remove automatic administrator signup grants, preserving existing administrators.
