@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 import ts from "typescript";
 
-async function harness(expired = false) {
+async function harness(expired = false, appStatus = "active") {
   const mutations: string[] = [];
   const session = {
     id: "session-id", session_token: "known-session", current_signing_key: "session-secret",
@@ -17,9 +17,11 @@ async function harness(expired = false) {
     from(table: string) {
       const chain = {
         select: () => chain, eq: () => chain,
-        maybeSingle: async () => ({ data: table === "license_sessions" ? session : {
-          license_key: "TEST-KEY", status: "active", expires_at: null, hwid: "device",
-        } }),
+        maybeSingle: async () => ({
+          data: table === "license_sessions" ? session
+            : table === "apps" ? { status: appStatus }
+            : { license_key: "TEST-KEY", status: "active", expires_at: null, hwid: "device" },
+        }),
         update: () => { mutations.push(`${table}:update`); return chain; },
         insert: async () => { mutations.push(`${table}:insert`); return { error: null }; },
         then: (resolve: (value: unknown) => unknown) => Promise.resolve({ error: null }).then(resolve),
@@ -75,6 +77,13 @@ describe("heartbeat proof of possession", () => {
     const h = await harness(true);
     expect((await h.request(false)).status).toBe(401);
     expect(h.mutations).toEqual([]);
+  });
+  it("revokes a session when its app has been revoked", async () => {
+    const h = await harness(false, "revoked");
+    const response = await h.request(true);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ valid: false, error: "app_status_revoked" });
+    expect(h.mutations).toEqual(["license_sessions:update"]);
   });
   it("still rotates the key on an authenticated heartbeat", async () => {
     const h = await harness();

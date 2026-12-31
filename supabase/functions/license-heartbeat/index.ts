@@ -75,6 +75,14 @@ Deno.serve(async (req) => {
       return json(403, { valid: false, error: "expired_session" });
     }
 
+    // App revocation takes effect immediately, even for an otherwise valid session.
+    const { data: app } = await supabase.from("apps").select("status").eq("id", sess.app_id).maybeSingle();
+    if (!app) return json(404, { valid: false, error: "app_gone" });
+    if (app.status !== "active") {
+      await supabase.from("license_sessions").update({ revoked: true, revoked_reason: `app_${app.status}` }).eq("id", sess.id);
+      return json(403, { valid: false, error: `app_status_${app.status}` });
+    }
+
     // Nonce anti-replay (per-app)
     const { error: nonceErr } = await supabase.from("nonces").insert({
       app_id: sess.app_id, nonce, license_key: session_token,

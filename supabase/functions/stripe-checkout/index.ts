@@ -2,6 +2,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import Stripe from "https://esm.sh/stripe@17.7.0?target=denonext";
 import { decryptSecret, unpackSecretBytea } from "../_shared/security.ts";
+import { getCheckoutOrigin } from "./origin.ts";
 
 const MASTER = Deno.env.get("LICENSE_HMAC_SECRET")!;
 async function loadStripeSecrets(admin: ReturnType<typeof createClient>) {
@@ -86,7 +87,7 @@ Deno.serve(async (req) => {
       customerId = list.data[0]?.id;
     }
 
-    const origin = req.headers.get("origin") ?? "https://cyberguard-license.lovable.app";
+    const origin = getCheckoutOrigin(req);
     const tierInfo = TIER_PRICES[tier];
 
     const configuredPriceId = tier === "pro" ? secrets?.price_id_pro : secrets?.price_id_business;
